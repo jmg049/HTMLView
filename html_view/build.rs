@@ -103,16 +103,18 @@ fn download_binary() {
 
 #[cfg(feature = "bundled")]
 fn download_file(url: &str, dest: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    use std::io::Write;
-
-    // Use ureq for simple HTTP download
     let response = ureq::get(url)
-        .timeout(std::time::Duration::from_secs(300)) // 5 min timeout for slow connections
+        .config()
+        .timeout_global(Some(std::time::Duration::from_secs(300))) // slow connections
+        .build()
         .call()?;
 
-    let mut file = std::fs::File::create(dest)?;
-    let mut reader = response.into_reader();
-    std::io::copy(&mut reader, &mut file)?;
+    // A download that stops part way must not be taken for the binary by the next build.
+    let partial = dest.with_extension("part");
+    let mut file = std::fs::File::create(&partial)?;
+    std::io::copy(&mut response.into_body().into_reader(), &mut file)?;
+    drop(file);
+    std::fs::rename(&partial, dest)?;
 
     Ok(())
 }
