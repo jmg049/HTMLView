@@ -8,6 +8,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "HTML Viewer",
         "width": 1024,
         "height": 768,

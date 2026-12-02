@@ -4,6 +4,7 @@
 
 mod app;
 mod content_loader;
+mod navigation;
 
 use clap::Parser;
 use html_view_shared::{PROTOCOL_VERSION, ViewerExitReason, ViewerExitStatus, ViewerRequest};

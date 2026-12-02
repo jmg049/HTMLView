@@ -8,9 +8,15 @@ use std::path::PathBuf;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Position, State, WebviewWindow};
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Manager, Position, State, WebviewWindow,
+    WebviewWindowBuilder,
+};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
+
+/// The content on show, which a refresh replaces.
+struct CurrentContent(Mutex<ViewerContent>);
 
 /// Run the Tauri application with the given request.
 pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
@@ -32,9 +38,24 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
         .setup(move |app| {
             app.manage(request_arc.clone());
 
-            let window = app
-                .get_webview_window("main")
-                .context("Main window not found")?;
+            let content = Arc::new(CurrentContent(Mutex::new(request_arc.content.clone())));
+            app.manage(content.clone());
+
+            let window_config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .context("Main window not configured")?;
+            let behaviour = request_arc.behaviour.clone();
+            let window = WebviewWindowBuilder::from_config(app.handle(), &window_config)?
+                .devtools(behaviour.enable_devtools)
+                .on_navigation(move |url| {
+                    let current = content.0.lock().unwrap_or_else(|e| e.into_inner());
+                    crate::navigation::is_allowed(url, &current, &behaviour)
+                })
+                .build()?;
 
             configure_window(&window, &request_arc.window)?;
 
@@ -316,6 +337,9 @@ fn execute_refresh(
         dialog: request.dialog.clone(),
         command_path: request.command_path.clone(),
     };
+
+    let current = window.state::<Arc<CurrentContent>>();
+    *current.0.lock().unwrap_or_else(|e| e.into_inner()) = content.clone();
 
     // Use existing content loader
     crate::content_loader::load_content(window, &refresh_request)

@@ -9,7 +9,7 @@ description = "A Tauri-based desktop application for rendering HTML content."
 
 [dependencies]
 html_view_shared = { version = "0.2.0", path = "../html_view_shared" }
-tauri.workspace = true
+tauri = { workspace = true, features = ["devtools"] }
 serde_json.workspace = true
 clap.workspace = true
 anyhow.workspace = true

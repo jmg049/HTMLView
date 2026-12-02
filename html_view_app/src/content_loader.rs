@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use html_view_shared::{ToolbarOptions, ViewerContent, ViewerRequest};
+use std::path::{Path, PathBuf};
 use tauri::WebviewWindow;
 use url::Url;
 
@@ -20,6 +21,7 @@ pub fn load_content(window: &WebviewWindow, request: &ViewerRequest) -> Result<(
             load_inline_html(window, &final_html)?;
         }
         ViewerContent::LocalFile { path } => {
+            let path = &resolve(path, request);
             if let Some(toolbar) = &toolbar_html {
                 // Read file, inject base and toolbar
                 let content = std::fs::read_to_string(path).context("Failed to read HTML file")?;
@@ -46,6 +48,7 @@ pub fn load_content(window: &WebviewWindow, request: &ViewerRequest) -> Result<(
         }
         ViewerContent::AppDir { root, entry } => {
             let entry_file = entry.as_deref().unwrap_or("index.html");
+            let root = &resolve(root, request);
             let full_path = root.join(entry_file);
 
             if let Some(toolbar) = &toolbar_html {
@@ -105,6 +108,14 @@ pub fn load_content(window: &WebviewWindow, request: &ViewerRequest) -> Result<(
     }
 
     Ok(())
+}
+
+/// A relative path is taken from the request's working directory, if it has one.
+fn resolve(path: &Path, request: &ViewerRequest) -> PathBuf {
+    match &request.environment.working_dir {
+        Some(dir) => dir.join(path),
+        None => path.to_path_buf(),
+    }
 }
 
 /// Load inline HTML into the window using a data URL.

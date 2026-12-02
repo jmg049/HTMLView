@@ -165,7 +165,7 @@ impl ViewerHandle {
     /// ```
     pub fn refresh(&mut self, content: ViewerContent) -> Result<(), ViewerError> {
         // Check process is still alive first
-        if let Some(_) = self.try_wait()? {
+        if self.try_wait()?.is_some() {
             return Err(ViewerError::CommandFailed("Process has exited".to_string()));
         }
 
