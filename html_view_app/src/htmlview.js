@@ -102,6 +102,20 @@
     if (!polling && !closed) poll();
   }
 
+  let lastSend = Promise.resolve();
+
+  async function post(body) {
+    const response = await fetch(base + "channel/send?t=" + token, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body,
+    });
+    if (response.status === 410) closed = true;
+    if (!response.ok) {
+      throw new Error("htmlview.send: " + response.status + " " + (await response.text()));
+    }
+  }
+
   window.htmlview = Object.freeze({
     onMessage(handler) {
       messageHandlers.push(handler);
@@ -111,16 +125,14 @@
       arrayHandlers.push(handler);
       start();
     },
-    async send(value) {
-      const response = await fetch(base + "channel/send?t=" + token, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify(value),
-      });
-      if (response.status === 410) closed = true;
-      if (!response.ok) {
-        throw new Error("htmlview.send: " + response.status + " " + (await response.text()));
-      }
+    send(value) {
+      // Serialize now, so later changes to `value` do not change what is sent.
+      const body = JSON.stringify(value);
+      // Each message waits until the viewer has answered the one before, so messages
+      // reach Rust in the order the page sent them.
+      const sent = lastSend.then(() => post(body));
+      lastSend = sent.catch(() => {});
+      return sent;
     },
     get closed() {
       return closed;
