@@ -98,6 +98,7 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
                 .build()?;
 
             configure_window(&window, &request_arc.window)?;
+            close_with_page(&window)?;
 
             crate::content_loader::load_content(&window, &request_arc)?;
 
@@ -148,6 +149,27 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
         reason,
         viewer_version: PROTOCOL_VERSION.to_string(),
     })
+}
+
+/// Close the window when the page calls `window.close()`.
+///
+/// On Linux, wry answers `window.close()` by destroying the webview and leaves the window
+/// open and empty, so the viewer would never exit.
+fn close_with_page(window: &WebviewWindow) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::WidgetExt;
+        let target = window.clone();
+        window.with_webview(move |webview| {
+            // Closing a window that is already closing does nothing.
+            webview.inner().connect_destroy(move |_| {
+                let _ = target.close();
+            });
+        })?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = window;
+    Ok(())
 }
 
 #[tauri::command]

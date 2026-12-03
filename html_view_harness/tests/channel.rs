@@ -206,7 +206,12 @@ fn closing_the_window_closes_the_channel() {
     let channel = window.channel().unwrap().clone();
     assert_eq!(channel.recv_timeout(WAIT).unwrap(), json!("hi"));
     let _ = window.eval("window.close()");
-    let _ = window.wait_exit(WAIT);
+    // The page closing the window ends the viewer.
+    let status = window.wait_exit(WAIT).unwrap();
+    assert!(
+        matches!(status.reason, html_view::ViewerExitReason::ClosedByUser),
+        "{status:?}"
+    );
     drop(window);
     assert!(matches!(
         channel.recv_timeout(WAIT),
