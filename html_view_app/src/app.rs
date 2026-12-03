@@ -97,11 +97,9 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
         })
         .build(tauri::generate_context!())
         .context("Failed to build Tauri application")?
-        .run(|_app_handle, event| {
-            if let tauri::RunEvent::ExitRequested { .. } = event {
-                // App is exiting
-            }
-        });
+        // `run` ends the process when the last window closes; `run_return` comes back here so
+        // the caller can write the exit status.
+        .run_return(|_app_handle, _event| {});
 
     // Return the exit status
     let reason = exit_reason.lock().unwrap().clone();
