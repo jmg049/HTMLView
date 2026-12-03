@@ -190,7 +190,10 @@ pub fn handle(
                 return responder.respond(text(StatusCode::NOT_FOUND, "no channel"));
             };
             match (route, request.method().as_str()) {
-                ("recv", "GET") => relay.page_receives(responder),
+                ("recv", "GET") => {
+                    let confirmed = query(&request, "a").and_then(|a| a.parse().ok());
+                    relay.page_receives(responder, confirmed);
+                }
                 ("send", "POST") => {
                     let (status, message) = relay.page_sends(request.into_body());
                     responder.respond(text(status, message));

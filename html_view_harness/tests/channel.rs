@@ -419,3 +419,109 @@ fn plot_example_shows_a_moving_wave() {
     );
     assert_ne!(first, second, "the plot did not change");
 }
+
+/// A page that appends every message to a log in `sessionStorage`, which outlives the page
+/// across reloads and navigation, and links to the other page of the pair.
+fn logging_page(other: &str) -> String {
+    format!(
+        r#"<a id="other" href="{other}">other</a><script>
+  const log = JSON.parse(sessionStorage.log || "[]");
+  window.logged = () => log.length;
+  htmlview.onMessage(n => {{
+    log.push(n);
+    sessionStorage.log = JSON.stringify(log);
+  }});
+</script>"#
+    )
+}
+
+#[test]
+#[ignore = "needs Xvfb, WebKitWebDriver and `cargo build -p html_view_app`"]
+fn no_message_is_lost_or_repeated_while_the_page_reloads_and_navigates() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("index.html"), logging_page("other.html")).unwrap();
+    std::fs::write(dir.path().join("other.html"), logging_page("index.html")).unwrap();
+    let app = ViewerContent::AppDir {
+        root: dir.path().to_path_buf(),
+        entry: None,
+    };
+    let mut window = open(showing(app.clone()));
+    window
+        .wait_for("typeof window.logged === 'function'", WAIT)
+        .unwrap();
+    let channel = window.channel().unwrap().clone();
+
+    // About eight seconds of messages.
+    let count: u64 = 10_000;
+    let sender = std::thread::spawn(move || {
+        for n in 0..count {
+            channel.send(&n).unwrap();
+            // Bursts make batches of several messages.
+            if n % 10 == 9 {
+                std::thread::sleep(Duration::from_millis(8));
+            }
+        }
+    });
+
+    // Leave the page in every way the viewer allows, over and over, while messages flow.
+    let mut round = 0;
+    while !sender.is_finished() {
+        let _ = match round % 3 {
+            0 => window.eval("setTimeout(() => location.reload(), 0)"),
+            1 => window.eval("setTimeout(() => document.getElementById('other').click(), 0)"),
+            _ => window.refresh(app.clone()).map(|_| Value::Null),
+        };
+        round += 1;
+        std::thread::sleep(Duration::from_millis(40 + (round % 5) * 20));
+    }
+    sender.join().unwrap();
+
+    window
+        .wait_for(
+            &format!("window.logged && window.logged() >= {count}"),
+            WAIT,
+        )
+        .unwrap_or_else(|e| {
+            let got = window
+                .eval("return JSON.parse(sessionStorage.log || '[]')")
+                .unwrap();
+            panic!("{e}; {}", describe_gaps(&got, count));
+        });
+    // Give a repeated message time to arrive.
+    std::thread::sleep(Duration::from_millis(500));
+    let got = window
+        .eval("return JSON.parse(sessionStorage.log)")
+        .unwrap();
+    let expected: Vec<u64> = (0..count).collect();
+    assert!(
+        got == json!(expected),
+        "after {round} page changes: {}",
+        describe_gaps(&got, count)
+    );
+    eprintln!("{count} messages arrived exactly once, in order, across {round} page changes");
+}
+
+/// Which numbers in `got` are missing, repeated or out of order.
+fn describe_gaps(got: &Value, count: u64) -> String {
+    let got: Vec<u64> = got
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap())
+        .collect();
+    let mut seen = vec![0u32; count as usize];
+    for &n in &got {
+        seen[n as usize] += 1;
+    }
+    let missing: Vec<u64> = (0..count).filter(|&n| seen[n as usize] == 0).collect();
+    let repeated: Vec<u64> = (0..count).filter(|&n| seen[n as usize] > 1).collect();
+    let out_of_order = got.windows(2).filter(|w| w[1] <= w[0]).count();
+    format!(
+        "{} received; {} missing {:?}; {} repeated {:?}; {out_of_order} out of order",
+        got.len(),
+        missing.len(),
+        &missing[..missing.len().min(40)],
+        repeated.len(),
+        &repeated[..repeated.len().min(40)],
+    )
+}

@@ -38,11 +38,26 @@
 //!   viewer refuses the message, for example because Rust is not reading and the queue is full.
 //! - `htmlview.closed`: true once the Rust side has gone away.
 //!
+//! # Delivery
+//!
 //! Messages from Rust are held until the page registers its first handler with `onMessage` or
-//! `onArray`, then delivered in the order they were sent. Messages of a kind that has no
-//! handler are dropped. If the page reloads or is replaced by
-//! [`ViewerHandle::refresh`](crate::ViewerHandle::refresh), the new page receives the messages
-//! that were not yet delivered.
+//! `onArray`. After that, each message reaches the page exactly once, in the order it was
+//! sent. This still holds when the page reloads, follows a link, or is replaced by
+//! [`ViewerHandle::refresh`](crate::ViewerHandle::refresh). A message the old page had not
+//! handled when it started to unload goes to the new page instead, once that page registers a
+//! handler.
+//!
+//! Messages from Rust are dropped only in these cases:
+//!
+//! - A message of a kind the page has no handler for: a JSON message when the page called only
+//!   `onArray`, or an array when it called only `onMessage`.
+//! - An array replaced by a newer one from [`send_latest`](Channel::send_latest) before the
+//!   page received it.
+//! - Messages not yet delivered when the channel closes.
+//!
+//! In the other direction, the promise from `htmlview.send` resolves once the viewer has
+//! accepted the message. An accepted message reaches Rust once, in order, unless the channel
+//! closes first. If the promise rejects, the viewer refused the message and Rust never gets it.
 //!
 //! # Limits and flow control
 //!

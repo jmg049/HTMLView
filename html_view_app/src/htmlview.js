@@ -19,6 +19,15 @@
   const text = new TextDecoder();
   let polling = false;
   let closed = false;
+  // The number of the last batch handled, sent with the next request so that the viewer
+  // knows it arrived. A batch that is not confirmed is sent again.
+  let handled = 0;
+  // Set when the page starts to unload. Requests made after that may be cancelled, so a
+  // batch that arrives then is left unhandled and unconfirmed for the next page.
+  let leaving = false;
+  addEventListener("beforeunload", () => {
+    leaving = true;
+  });
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -30,10 +39,11 @@
     }
   }
 
-  // A batch is frames back to back; see html_view_shared::channel for the layout.
+  // A batch is an 8-byte header holding its number, then frames back to back; see
+  // html_view_shared::channel for the frame layout.
   function dispatch(buffer) {
     const view = new DataView(buffer);
-    let at = 0;
+    let at = 8;
     while (at + 16 <= buffer.byteLength) {
       const frameLen = view.getUint32(at, true);
       const dataLen = view.getUint32(at + 4, true);
@@ -60,11 +70,17 @@
   async function poll() {
     polling = true;
     let wait = 50;
-    while (!closed) {
+    while (!closed && !leaving) {
       try {
-        const response = await fetch(base + "channel/recv?t=" + token);
+        const response = await fetch(base + "channel/recv?t=" + token + "&a=" + handled);
         if (response.status === 200) {
-          dispatch(await response.arrayBuffer());
+          const buffer = await response.arrayBuffer();
+          if (leaving) break;
+          if (buffer.byteLength < 8) continue;
+          const number = new DataView(buffer).getUint32(0, true);
+          // A repeat of the batch just handled, if the confirmation crossed with it.
+          if (number !== handled) dispatch(buffer);
+          handled = number;
           wait = 50;
           continue;
         }

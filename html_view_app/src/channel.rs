@@ -3,7 +3,10 @@
 //!
 //! Messages from the library wait in a queue until the page asks for them with
 //! `GET channel/recv`. That request stays open until there is something to send, then gets
-//! every waiting frame at once. When the queue is full the viewer stops reading the socket, so
+//! every waiting frame at once as a numbered batch. The page's next request names the last
+//! batch it handled (`a=` in the query). Until it does, the viewer keeps that batch and sends
+//! it again in answer to the next request, so a batch that reached a page as it unloaded goes
+//! to the page that replaces it. When the queue is full the viewer stops reading the socket, so
 //! the library waits instead of the viewer's memory growing. Messages from the page arrive as
 //! `POST channel/send` and go to the library through a bounded queue.
 
@@ -18,7 +21,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use tauri::UriSchemeResponder;
 use tauri::http::StatusCode;
 
-/// Most undelivered bytes held for the page.
+/// Most undelivered bytes held for the page, counting the batch the page has not confirmed.
 const QUEUE_BYTES: usize = MAX_FRAME_LEN;
 
 /// Most bytes sent to the page in one reply, unless a single frame is larger.
@@ -33,7 +36,7 @@ const MAX_PAGE_MESSAGE: usize = 16 * 1024 * 1024;
 /// The viewer's end of the channel.
 pub struct Relay {
     state: Mutex<State>,
-    /// Signalled when the page takes frames, freeing room in the queue.
+    /// Signalled when the page confirms a batch, freeing room in the queue.
     room: Condvar,
     to_library: SyncSender<Vec<u8>>,
 }
@@ -44,6 +47,38 @@ struct State {
     waiting: Option<UriSchemeResponder>,
     /// Whether the library has gone.
     closed: bool,
+    /// The last batch sent to the page, until the page confirms it handled it.
+    unconfirmed: Option<Batch>,
+    /// The number of the last batch made.
+    last_batch: u32,
+}
+
+/// A reply to `channel/recv`: an 8-byte header holding the batch number (`u32`, little
+/// endian, then 4 zero bytes so the frames stay 8-byte aligned), then frames back to back.
+struct Batch {
+    number: u32,
+    body: Vec<u8>,
+}
+
+impl State {
+    /// Move frames from the queue into a new unconfirmed batch and return its body.
+    fn next_batch(&mut self) -> Vec<u8> {
+        self.last_batch = self.last_batch.checked_add(1).unwrap_or(1);
+        let mut body = Vec::with_capacity(8 + self.queue.bytes().min(BATCH_BYTES));
+        body.extend_from_slice(&self.last_batch.to_le_bytes());
+        body.extend_from_slice(&[0; 4]);
+        body.extend(self.queue.take_encoded(BATCH_BYTES));
+        self.unconfirmed = Some(Batch {
+            number: self.last_batch,
+            body: body.clone(),
+        });
+        body
+    }
+
+    /// Bytes held for the page.
+    fn held_bytes(&self) -> usize {
+        self.queue.bytes() + self.unconfirmed.as_ref().map_or(0, |b| b.body.len())
+    }
 }
 
 impl Relay {
@@ -68,6 +103,8 @@ impl Relay {
                 queue: FrameQueue::new(),
                 waiting: None,
                 closed: false,
+                unconfirmed: None,
+                last_batch: 0,
             }),
             room: Condvar::new(),
             to_library,
@@ -108,14 +145,17 @@ impl Relay {
     fn queue_for_page(&self, frame: Frame) {
         let len = frame.encoded_len();
         let mut state = lock(&self.state);
-        while !state.queue.is_empty()
-            && state.queue.bytes() - state.queue.replaced_bytes(&frame) + len > QUEUE_BYTES
+        while state.held_bytes() > 0
+            && state.held_bytes() - state.queue.replaced_bytes(&frame) + len > QUEUE_BYTES
         {
             state = self.room.wait(state).unwrap_or_else(|e| e.into_inner());
         }
         state.queue.push(frame);
-        if let Some(waiting) = state.waiting.take() {
-            let batch = state.queue.take_encoded(BATCH_BYTES);
+        // A waiting request has confirmed every batch before it, so none is unconfirmed.
+        if state.unconfirmed.is_none()
+            && let Some(waiting) = state.waiting.take()
+        {
+            let batch = state.next_batch();
             waiting.respond(reply(StatusCode::OK, "application/octet-stream", batch));
         }
     }
@@ -129,13 +169,23 @@ impl Relay {
     }
 
     /// Answer the page's request for messages: at once if some are waiting, otherwise when
-    /// the next one arrives.
-    pub fn page_receives(&self, responder: UriSchemeResponder) {
+    /// the next one arrives. `confirmed` is the number of the last batch the page handled.
+    ///
+    /// A batch the request does not confirm is sent again: the page that asks is a new one,
+    /// and the page the batch went to unloaded before handling it, or before it could say so.
+    pub fn page_receives(&self, responder: UriSchemeResponder, confirmed: Option<u32>) {
         let mut state = lock(&self.state);
-        if !state.queue.is_empty() {
-            let batch = state.queue.take_encoded(BATCH_BYTES);
-            drop(state);
+        if confirmed.is_some() && state.unconfirmed.as_ref().map(|b| b.number) == confirmed {
+            state.unconfirmed = None;
             self.room.notify_all();
+        }
+        if let Some(batch) = &state.unconfirmed {
+            let body = batch.body.clone();
+            drop(state);
+            responder.respond(reply(StatusCode::OK, "application/octet-stream", body));
+        } else if !state.queue.is_empty() {
+            let batch = state.next_batch();
+            drop(state);
             responder.respond(reply(StatusCode::OK, "application/octet-stream", batch));
         } else if state.closed {
             responder.respond(text(StatusCode::GONE, "channel closed"));
@@ -167,7 +217,7 @@ impl Relay {
     }
 
     /// A new page started loading: release the old page's waiting request. Undelivered
-    /// messages stay queued for the new page.
+    /// messages, and a batch the old page did not confirm, stay for the new page.
     pub fn page_started(&self) {
         if let Some(waiting) = lock(&self.state).waiting.take() {
             waiting.respond(text(StatusCode::NO_CONTENT, ""));
