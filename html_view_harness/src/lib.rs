@@ -149,7 +149,7 @@ impl Window {
 
         let inspector_port = free_port()?;
         let log = fs::File::create(dir.join("viewer.log"))?;
-        let app = Command::new(&app_path)
+        let app = dies_with_this_thread(Command::new(&app_path), Signal::Kill)
             .arg("--config-path")
             .arg(&config_path)
             .arg("--result-path")
@@ -167,7 +167,7 @@ impl Window {
             .spawn()?;
 
         let driver_port = free_port()?;
-        let driver = Command::new(driver_path)
+        let driver = dies_with_this_thread(Command::new(driver_path), Signal::Kill)
             .arg(format!("--port={driver_port}"))
             .arg(format!("--target=127.0.0.1:{inspector_port}"))
             .stdout(Stdio::null())
@@ -490,7 +490,7 @@ fn start_xvfb() -> Result<(Child, String)> {
         if display_in_use(n) {
             continue;
         }
-        let mut child = Command::new(&xvfb)
+        let mut child = dies_with_this_thread(Command::new(&xvfb), Signal::Term)
             .arg(format!(":{n}"))
             .args(["-screen", "0", SCREEN, "-nolisten", "tcp"])
             .stdout(Stdio::null())
@@ -514,6 +514,43 @@ fn start_xvfb() -> Result<(Child, String)> {
     Err(Error::Display(
         "no free display number in :90 to :199".into(),
     ))
+}
+
+/// The signal a child gets when the thread that started it ends.
+enum Signal {
+    Kill,
+    /// Lets Xvfb remove its lock file.
+    Term,
+}
+
+/// Make `command`'s process receive `signal` when the thread that starts it ends, so that a
+/// test run that is killed, or a test thread that panics, leaves no viewer, WebDriver or X
+/// server behind. Only on Linux; elsewhere the child lives until [`Window`] drops.
+fn dies_with_this_thread(command: Command, signal: Signal) -> Command {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        let mut command = command;
+        let signal = match signal {
+            Signal::Kill => libc::SIGKILL,
+            Signal::Term => libc::SIGTERM,
+        };
+        // SAFETY: prctl is async-signal-safe and touches no memory of this process.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, signal) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        command
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = signal;
+        command
+    }
 }
 
 /// Whether a running X server holds display `n`. A lock file left by a server that was killed
