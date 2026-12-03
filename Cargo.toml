@@ -21,7 +21,7 @@ uuid = { version = "1.21", features = ["v4", "serde"] }
 url = { version = "2.5", features = ["serde"] }
 thiserror = "2.0.18"
 anyhow = "1.0.102"
-tauri = "2.10.3"
+tauri = "2.12"
 clap = { version = "4.5.59", features = ["derive"] }
 
 [profile.release]

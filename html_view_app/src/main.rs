@@ -12,6 +12,9 @@ use clap::Parser;
 use html_view_shared::{PROTOCOL_VERSION, ViewerExitReason, ViewerExitStatus, ViewerRequest};
 use std::path::PathBuf;
 
+/// Start of the line the viewer prints under automation, followed by its Tauri version.
+const AUTOMATION_TAURI_PREFIX: &str = "html_view_app: tauri ";
+
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
 struct Cli {
@@ -62,6 +65,12 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&args.result_path, result_json)?;
             return Ok(());
         }
+    }
+
+    // Under automation, say which Tauri this viewer was built with, so that `html_view_harness`
+    // can refuse a viewer whose automation never hands WebDriver a window.
+    if std::env::var("TAURI_WEBVIEW_AUTOMATION").is_ok_and(|v| v == "true") {
+        eprintln!("{AUTOMATION_TAURI_PREFIX}{}", tauri::VERSION);
     }
 
     // Run the Tauri app
