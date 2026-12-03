@@ -1,4 +1,7 @@
-use crate::{AppLocator, ViewerError, ViewerHandle, ViewerOptions, ViewerResult, ViewerWaitMode};
+use crate::{
+    AppLocator, Channel, ChannelOptions, ViewerError, ViewerHandle, ViewerOptions, ViewerResult,
+    ViewerWaitMode,
+};
 use html_view_shared::{PROTOCOL_VERSION, ViewerExitReason, ViewerExitStatus, ViewerRequest};
 use std::fs;
 use std::path::PathBuf;
@@ -43,8 +46,11 @@ impl Drop for TempDirGuard {
 }
 
 /// Launch a viewer with the given options and app locator.
+///
+/// With `channel` set, the viewer opens in non-blocking mode with a message channel.
 pub(crate) fn launch_viewer(
-    options: ViewerOptions,
+    mut options: ViewerOptions,
+    channel: Option<ChannelOptions>,
     locator: &dyn AppLocator,
 ) -> Result<ViewerResult, ViewerError> {
     // Generate unique ID
@@ -84,6 +90,15 @@ pub(crate) fn launch_viewer(
     let command_path = temp_dir.path().join("commands.json");
     let response_path = temp_dir.path().join("command_responses.json");
 
+    // A channel is useful only while the caller can act, so it needs non-blocking mode.
+    let channel = match channel {
+        Some(settings) => {
+            options.wait = ViewerWaitMode::NonBlocking;
+            Some(Channel::listen(&settings)?)
+        }
+        None => None,
+    };
+
     // Create request with command path
     let request = ViewerRequest {
         id,
@@ -93,6 +108,7 @@ pub(crate) fn launch_viewer(
         environment: options.environment,
         dialog: options.dialog,
         command_path: Some(command_path.clone()),
+        channel: channel.as_ref().map(|(_, endpoint)| endpoint.clone()),
     };
 
     // Write config file
@@ -164,6 +180,7 @@ pub(crate) fn launch_viewer(
                 temp_dir.path().clone(),
                 Some(command_path),
                 Some(response_path),
+                channel.map(|(channel, _)| channel),
             );
             Ok(ViewerResult::NonBlocking(handle))
         }
@@ -355,7 +372,7 @@ mod tests {
         let options = ViewerOptions::inline_html("<h1>Test</h1>");
         let locator = MockAppLocator { path: None };
 
-        let result = launch_viewer(options, &locator);
+        let result = launch_viewer(options, None, &locator);
         assert!(matches!(result, Err(ViewerError::BinaryNotFound(_))));
     }
 }

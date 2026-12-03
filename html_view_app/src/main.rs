@@ -3,6 +3,7 @@
 //! This binary is spawned by the html_view API crate to display HTML content.
 
 mod app;
+mod channel;
 mod content_loader;
 mod navigation;
 mod protocol;

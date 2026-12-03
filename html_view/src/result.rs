@@ -43,6 +43,9 @@ pub struct ViewerHandle {
 
     /// Optional path to the command response file.
     response_path: Option<PathBuf>,
+
+    /// The message channel, if the viewer was opened with one.
+    channel: Option<crate::Channel>,
 }
 
 impl ViewerHandle {
@@ -54,6 +57,7 @@ impl ViewerHandle {
         temp_dir: PathBuf,
         command_path: Option<PathBuf>,
         response_path: Option<PathBuf>,
+        channel: Option<crate::Channel>,
     ) -> Self {
         Self {
             id,
@@ -63,7 +67,16 @@ impl ViewerHandle {
             command_path,
             command_seq: Arc::new(AtomicU64::new(0)),
             response_path,
+            channel,
         }
+    }
+
+    /// The message channel to the page, if the viewer was opened in non-blocking mode with
+    /// the channel turned on (`ViewerOptions::new().channel()`).
+    ///
+    /// Each call returns another handle to the same channel. See [`crate::channel`].
+    pub fn channel(&self) -> Option<crate::Channel> {
+        self.channel.clone()
     }
 
     /// Try to check whether the viewer has finished and return its exit status.

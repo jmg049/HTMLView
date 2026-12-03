@@ -3,7 +3,8 @@
 //! [`Window::open`] starts a private X server (Xvfb), launches the viewer binary in it with
 //! WebKit automation turned on, and connects `WebKitWebDriver` to it. The returned [`Window`]
 //! runs JavaScript, clicks, types, reads text, saves screenshots, sends refresh commands and
-//! reads the viewer's exit status. Everything it started is stopped when the [`Window`] drops.
+//! reads the viewer's exit status. [`Window::open_with_channel`] also opens the message
+//! channel, available from [`Window::channel`]. Everything it started is stopped when the [`Window`] drops.
 //!
 //! Needs, on Linux: `Xvfb`, `WebKitWebDriver` (ships with webkit2gtk-4.1) and a built viewer
 //! (`cargo build -p html_view_app`). Set `HTML_VIEW_APP_PATH` to use another viewer binary, or
@@ -11,7 +12,7 @@
 //! instead of Xvfb.
 //!
 //! ```no_run
-//! use html_view::ViewerOptions;
+//! use html_view::{Channel, ChannelOptions, ViewerOptions};
 //! use html_view_harness::Window;
 //!
 //! let window = Window::open(ViewerOptions::inline_html("<button onclick=\"this.textContent='ok'\">go</button>"))?;
@@ -22,7 +23,7 @@
 //! ```
 
 use base64::Engine as _;
-use html_view::ViewerOptions;
+use html_view::{Channel, ChannelOptions, ViewerOptions};
 use html_view_shared::{
     ViewerCommand, ViewerCommandResponse, ViewerContent, ViewerExitStatus, ViewerRequest,
 };
@@ -95,6 +96,7 @@ pub struct Window {
     /// The page the viewer writes when HTML loads local files; see `html_view_app`.
     page_path: PathBuf,
     seq: u64,
+    channel: Option<Channel>,
 }
 
 impl Window {
@@ -103,6 +105,15 @@ impl Window {
     /// `options.wait` is ignored: the window stays open until the [`Window`] drops, the page
     /// closes it, or `options.environment.timeout_seconds` passes.
     pub fn open(options: ViewerOptions) -> Result<Self> {
+        Self::launch(options, None)
+    }
+
+    /// Open a viewer window as [`open`](Self::open) does, with a message channel to the page.
+    pub fn open_with_channel(options: ViewerOptions, channel: ChannelOptions) -> Result<Self> {
+        Self::launch(options, Some(channel))
+    }
+
+    fn launch(options: ViewerOptions, channel: Option<ChannelOptions>) -> Result<Self> {
         let app_path = app_binary()?;
         let driver_path = find_tool("WebKitWebDriver")?;
 
@@ -116,6 +127,10 @@ impl Window {
 
         let dir = std::env::temp_dir().join(format!("html_view_harness_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir)?;
+        let channel = match channel {
+            Some(settings) => Some(Channel::listen(&settings)?),
+            None => None,
+        };
         let config_path = dir.join("config.json");
         let result_path = dir.join("result.json");
         let command_path = dir.join("commands.json");
@@ -127,6 +142,7 @@ impl Window {
             environment: options.environment,
             dialog: options.dialog,
             command_path: Some(command_path.clone()),
+            channel: channel.as_ref().map(|(_, endpoint)| endpoint.clone()),
         };
         fs::write(&config_path, serde_json::to_vec_pretty(&request)?)?;
         let page_path = std::env::temp_dir().join(format!("html_view_page_{}.html", request.id));
@@ -175,6 +191,7 @@ impl Window {
             command_path,
             page_path,
             seq: 0,
+            channel: channel.map(|(channel, _)| channel),
         };
         window.connect()?;
         window.wait_for(
@@ -403,6 +420,16 @@ impl Window {
             ))
         })?;
         Ok(serde_json::from_str(&data)?)
+    }
+
+    /// The message channel to the page, if the window was opened with one.
+    pub fn channel(&self) -> Option<&Channel> {
+        self.channel.as_ref()
+    }
+
+    /// The viewer's process ID.
+    pub fn viewer_pid(&self) -> u32 {
+        self.app.id()
     }
 
     /// Everything the viewer printed so far.

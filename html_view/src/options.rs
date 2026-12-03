@@ -1,3 +1,4 @@
+use crate::ChannelOptions;
 use html_view_shared::{BehaviourOptions, EnvironmentOptions, ViewerContent, WindowOptions};
 
 /// Options for configuring a viewer instance.
@@ -231,6 +232,7 @@ impl ViewerOptions {
 #[derive(Default)]
 pub struct ViewerOptionsBuilder {
     options: ViewerOptions,
+    channel: Option<ChannelOptions>,
 }
 
 impl ViewerOptionsBuilder {
@@ -370,6 +372,25 @@ impl ViewerOptionsBuilder {
         self
     }
 
+    /// Open a message channel between the caller and the page.
+    ///
+    /// This also turns on non-blocking mode. Take the channel from
+    /// [`ViewerHandle::channel`](crate::ViewerHandle::channel). See [`crate::channel`].
+    pub fn channel(mut self) -> Self {
+        self.channel.get_or_insert_with(ChannelOptions::new);
+        self.options.wait = ViewerWaitMode::NonBlocking;
+        self
+    }
+
+    /// Also offer the message channel to web pages on these hosts.
+    ///
+    /// By default only content the caller loaded gets the channel. This turns the channel on.
+    pub fn channel_allowed_hosts(self, hosts: Vec<String>) -> Self {
+        let mut builder = self.channel();
+        builder.channel = builder.channel.map(|c| c.allowed_hosts(hosts));
+        builder
+    }
+
     /// Configure the custom toolbar.
     pub fn toolbar(mut self, toolbar: html_view_shared::ToolbarOptions) -> Self {
         self.options.window.toolbar = toolbar;
@@ -393,7 +414,7 @@ impl ViewerOptionsBuilder {
     ///
     /// This requires content to be set. If content is not set, it defaults to empty HTML.
     pub fn show(self) -> Result<crate::ViewerResult, crate::ViewerError> {
-        crate::open(self.options)
+        self.open()
     }
 
     /// Open the viewer with inline HTML content.
@@ -401,7 +422,12 @@ impl ViewerOptionsBuilder {
         self,
         html: S,
     ) -> Result<crate::ViewerResult, crate::ViewerError> {
-        crate::open(self.html(html).options)
+        self.html(html).open()
+    }
+
+    /// Open the viewer, with a channel if one was asked for.
+    fn open(self) -> Result<crate::ViewerResult, crate::ViewerError> {
+        crate::launcher::launch_viewer(self.options, self.channel, &crate::DefaultAppLocator)
     }
 
     /// Set inline HTML, keeping a base directory set by [`base_dir`](Self::base_dir).
@@ -423,7 +449,7 @@ impl ViewerOptionsBuilder {
         path: std::path::PathBuf,
     ) -> Result<crate::ViewerResult, crate::ViewerError> {
         self.options.content = ViewerContent::LocalFile { path };
-        crate::open(self.options)
+        self.open()
     }
 
     /// Open the viewer with an app directory.
@@ -433,14 +459,14 @@ impl ViewerOptionsBuilder {
         entry: Option<String>,
     ) -> Result<crate::ViewerResult, crate::ViewerError> {
         self.options.content = ViewerContent::AppDir { root, entry };
-        crate::open(self.options)
+        self.open()
     }
 
     /// Open the viewer with a remote URL (automatically enables allow_remote_content).
     pub fn show_url(mut self, url: url::Url) -> Result<crate::ViewerResult, crate::ViewerError> {
         self.options.content = ViewerContent::RemoteUrl { url };
         self.options.behaviour.allow_remote_content = true;
-        crate::open(self.options)
+        self.open()
     }
 
     /// Set base directory for inline HTML (for resolving relative asset paths).

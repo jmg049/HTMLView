@@ -16,6 +16,7 @@ fn test_viewer_request_roundtrip() {
         environment: EnvironmentOptions::default(),
         dialog: DialogOptions::default(),
         command_path: None,
+        channel: None,
     };
 
     let json = serde_json::to_string(&request).unwrap();

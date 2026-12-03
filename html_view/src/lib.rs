@@ -21,13 +21,16 @@
 //! - Window configuration (size, position, title)
 //! - Security controls for navigation and remote content
 //! - Cross-platform (Windows, macOS, Linux)
+//! - A two-way message channel between Rust and the page; see [`channel`]
 
+pub mod channel;
 mod error;
 mod launcher;
 mod locator;
 mod options;
 mod result;
 
+pub use channel::{Channel, ChannelError, ChannelOptions};
 pub use error::ViewerError;
 pub use locator::{AppLocator, DefaultAppLocator};
 pub use options::{ViewerOptions, ViewerWaitMode};
@@ -254,5 +257,43 @@ pub fn show_with_options<S: Into<String>>(
 /// - [`ViewerOptions`] for all configuration options
 /// - [`ViewerWaitMode`] for blocking vs non-blocking behavior
 pub fn open(options: ViewerOptions) -> Result<ViewerResult, ViewerError> {
-    launch_viewer(options, &DefaultAppLocator)
+    launch_viewer(options, None, &DefaultAppLocator)
+}
+
+/// Open a viewer window with a message channel to the page, and return at once.
+///
+/// The window opens in non-blocking mode whatever `options.wait` says. See [`channel`] for
+/// what the page can do and how messages flow.
+///
+/// ```no_run
+/// use html_view::{ChannelOptions, ViewerOptions};
+///
+/// let page = "<script>htmlview.onMessage(m => htmlview.send(m * 2));</script>";
+/// let (handle, channel) =
+///     html_view::open_with_channel(ViewerOptions::inline_html(page), ChannelOptions::new())?;
+/// channel.send(&21)?;
+/// assert_eq!(channel.recv()?, 42);
+/// handle.wait()?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+///
+/// # Errors
+///
+/// As for [`open`], and [`ViewerError::IoError`] if the local socket for the channel cannot
+/// be opened.
+pub fn open_with_channel(
+    options: ViewerOptions,
+    channel: ChannelOptions,
+) -> Result<(ViewerHandle, Channel), ViewerError> {
+    match launch_viewer(options, Some(channel), &DefaultAppLocator)? {
+        ViewerResult::NonBlocking(handle) => {
+            let channel = handle.channel().ok_or_else(|| {
+                ViewerError::SpawnFailed("the viewer started without a channel".into())
+            })?;
+            Ok((handle, channel))
+        }
+        ViewerResult::Blocking(_) => Err(ViewerError::SpawnFailed(
+            "the viewer ran in blocking mode, so it has no channel".into(),
+        )),
+    }
 }

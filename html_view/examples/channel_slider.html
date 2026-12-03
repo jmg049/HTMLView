@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 40px; }
+    input { width: 100%; }
+    p { font-size: 18px; }
+  </style>
+</head>
+<body>
+  <h1>Gain</h1>
+  <input id="gain" type="range" min="0" max="100" value="0">
+  <p id="sent">Slider: 0</p>
+  <p id="reply">Rust has: nothing yet</p>
+  <script>
+    const gain = document.getElementById("gain");
+    gain.addEventListener("input", () => {
+      document.getElementById("sent").textContent = "Slider: " + gain.value;
+      htmlview.send({ gain: Number(gain.value) });
+    });
+    // Rust answers each value it receives.
+    htmlview.onMessage((msg) => {
+      document.getElementById("reply").textContent = "Rust has: " + msg.gain;
+    });
+  </script>
+</body>
+</html>

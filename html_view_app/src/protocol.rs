@@ -38,7 +38,11 @@ impl Session {
             token: uuid::Uuid::new_v4().simple().to_string(),
             current_url: Mutex::new(None),
             content: Mutex::new(request.content.clone()),
-            allowed_hosts: Vec::new(),
+            allowed_hosts: request
+                .channel
+                .as_ref()
+                .map(|c| c.allowed_hosts.clone())
+                .unwrap_or_default(),
             page_file: crate::content_loader::page_file(request),
             working_dir: request.environment.working_dir.clone(),
         }
@@ -69,7 +73,11 @@ impl Session {
 
     fn trusts(&self, url: &Url, content: &ViewerContent) -> bool {
         match url.scheme() {
-            "data" => matches!(content, ViewerContent::InlineHtml { .. }),
+            // The viewer shows inline HTML, and the wrapper around a remote URL, as `data:`.
+            "data" => matches!(
+                content,
+                ViewerContent::InlineHtml { .. } | ViewerContent::RemoteUrl { .. }
+            ),
             "file" => {
                 let Ok(path) = url.to_file_path() else {
                     return false;
@@ -174,6 +182,22 @@ pub fn handle(
                 Err(e) => text(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
             });
         }
+        Some(("channel", route)) => {
+            let Some(relay) = app
+                .try_state::<Option<Arc<crate::channel::Relay>>>()
+                .and_then(|r| r.inner().clone())
+            else {
+                return responder.respond(text(StatusCode::NOT_FOUND, "no channel"));
+            };
+            match (route, request.method().as_str()) {
+                ("recv", "GET") => relay.page_receives(responder),
+                ("send", "POST") => {
+                    let (status, message) = relay.page_sends(request.into_body());
+                    responder.respond(text(status, message));
+                }
+                _ => responder.respond(text(StatusCode::NOT_FOUND, "not found")),
+            }
+        }
         _ => responder.respond(text(StatusCode::NOT_FOUND, "not found")),
     }
 }
@@ -194,6 +218,7 @@ mod tests {
             environment: EnvironmentOptions::default(),
             dialog: DialogOptions::default(),
             command_path: None,
+            channel: None,
         };
         let mut session = Session::new(&request);
         session.allowed_hosts = hosts.iter().map(|h| h.to_string()).collect();

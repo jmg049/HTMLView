@@ -288,6 +288,37 @@ html_view::open(options)?;
 // Window automatically closes after 5 seconds
 ```
 
+### Messages Between Rust and the Page
+
+Open the window with a channel to send data to the page without reloading it, and to get messages back:
+
+```rust
+use html_view::{ChannelOptions, ViewerOptions};
+
+let page = r#"
+  <input id="gain" type="range">
+  <script>
+    gain.oninput = () => htmlview.send({ gain: Number(gain.value) });
+    htmlview.onArray((name, samples) => { /* draw samples, a Float32Array */ });
+  </script>"#;
+let (handle, channel) =
+    html_view::open_with_channel(ViewerOptions::inline_html(page), ChannelOptions::new())?;
+
+channel.send_latest("wave", &[0.0f32, 0.5, 1.0])?;
+for message in channel.iter() {
+    println!("gain = {}", message["gain"]);
+}
+// The loop ends when the window closes.
+```
+
+In the page, `window.htmlview` has:
+
+* `onMessage(fn)`: `fn(value)` gets each JSON message Rust sends with `channel.send(&value)`.
+* `onArray(fn)`: `fn(name, array)` gets each array Rust sends with `send_array` or `send_latest`, as a typed array such as `Float32Array`.
+* `send(value)`: sends a JSON value to Rust, which reads it with `recv`, `recv_timeout`, `try_recv` or `iter`.
+
+Messages sent before the page is listening wait until it is. `send_latest` replaces an array of the same name that the page has not received yet, so a slow page skips frames instead of falling behind. Only content you loaded gets the channel; web pages reached by navigation do not. See the `channel` module docs and the `channel_slider` and `channel_plot` examples.
+
 ### Frameless Windows with Custom Toolbar
 
 Create a frameless window with a custom title bar:
@@ -478,6 +509,12 @@ cargo run --example advanced
 
 # Timeout and auto-close
 cargo run --example timeout
+
+# A slider in the page drives a value in Rust
+cargo run --example channel_slider
+
+# Rust streams a moving sine wave to a plot in the page
+cargo run --example channel_plot
 ```
 
 For more examples, see the [examples/](examples/) directory.

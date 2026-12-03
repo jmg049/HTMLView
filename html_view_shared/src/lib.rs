@@ -3,6 +3,8 @@
 //! This crate defines the wire protocol between the API crate and the Tauri app,
 //! including all request and response types that cross the process boundary.
 
+pub mod channel;
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use url::Url;
@@ -40,6 +42,25 @@ pub struct ViewerRequest {
     /// Optional path to command file for runtime updates.
     #[serde(default)]
     pub command_path: Option<PathBuf>,
+
+    /// Where the viewer connects for the message channel, if the caller opened one.
+    #[serde(default)]
+    pub channel: Option<ChannelEndpoint>,
+}
+
+/// Where the viewer connects to reach the library's end of the message channel.
+///
+/// The library listens on `127.0.0.1:port`. The viewer connects and sends a
+/// [`Hello`](channel::FrameKind::Hello) frame holding `token` before anything else.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelEndpoint {
+    /// The local TCP port the library listens on.
+    pub port: u16,
+    /// The secret the viewer sends first.
+    pub token: String,
+    /// Hosts whose web pages may also use the channel. Other web pages never get it.
+    #[serde(default)]
+    pub allowed_hosts: Vec<String>,
 }
 
 /// The type of content to display in the viewer.

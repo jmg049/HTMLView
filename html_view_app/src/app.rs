@@ -47,6 +47,18 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
             let session = Arc::new(crate::protocol::Session::new(&request_arc));
             app.manage(session.clone());
 
+            // The page cannot use the channel if the library cannot be reached; the library
+            // reports that the viewer never connected.
+            let relay = request_arc.channel.as_ref().and_then(|endpoint| {
+                crate::channel::Relay::connect(endpoint)
+                    .map_err(|e| eprintln!("Channel error: {e:#}"))
+                    .ok()
+            });
+            app.manage(relay.clone());
+            let page_script = relay
+                .is_some()
+                .then(|| crate::channel::page_script(&session.token, &session.allowed_hosts));
+
             let content = Arc::new(CurrentContent(Mutex::new(request_arc.content.clone())));
             app.manage(content.clone());
 
@@ -60,7 +72,11 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
             let behaviour = request_arc.behaviour.clone();
             let requested_devtools = behaviour.enable_devtools;
             let automation = std::env::var("TAURI_WEBVIEW_AUTOMATION").is_ok_and(|v| v == "true");
-            let window = WebviewWindowBuilder::from_config(app.handle(), &window_config)?
+            let mut builder = WebviewWindowBuilder::from_config(app.handle(), &window_config)?;
+            if let Some(script) = page_script {
+                builder = builder.initialization_script(script);
+            }
+            let window = builder
                 .devtools(behaviour.enable_devtools)
                 .on_navigation(move |url| {
                     let current = content.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -69,6 +85,9 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
                 .on_page_load(move |window, payload| match payload.event() {
                     PageLoadEvent::Started => {
                         *crate::protocol::lock(&session.current_url) = Some(payload.url().clone());
+                        if let Some(relay) = &relay {
+                            relay.page_started();
+                        }
                     }
                     PageLoadEvent::Finished => {
                         if automation {
@@ -394,6 +413,7 @@ fn execute_refresh(
         environment: request.environment.clone(),
         dialog: request.dialog.clone(),
         command_path: request.command_path.clone(),
+        channel: request.channel.clone(),
     };
 
     let current = window.state::<Arc<CurrentContent>>();

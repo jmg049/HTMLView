@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 20px; background: #fafafa; }
+    canvas { background: white; border: 1px solid #ccc; }
+  </style>
+</head>
+<body>
+  <canvas id="plot" width="760" height="300"></canvas>
+  <p id="info">Waiting for data</p>
+  <script>
+    const canvas = document.getElementById("plot");
+    const ctx = canvas.getContext("2d");
+    let latest = null;
+    let drawn = 0;
+    window.framesReceived = 0;
+
+    function draw() {
+      const y = latest;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "#ddd";
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height / 2);
+      ctx.lineTo(canvas.width, canvas.height / 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#1f6feb";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < y.length; i++) {
+        const px = (i / (y.length - 1)) * canvas.width;
+        const py = canvas.height / 2 - y[i] * (canvas.height / 2 - 10);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      drawn += 1;
+      document.getElementById("info").textContent =
+        "Frames received: " + window.framesReceived + ", drawn: " + drawn;
+    }
+
+    // Each array is only valid during the call, so keep a copy and draw it on the next frame.
+    htmlview.onArray((name, samples) => {
+      if (name !== "wave") return;
+      const first = latest === null;
+      latest = samples.slice();
+      window.framesReceived += 1;
+      if (first) requestAnimationFrame(function frame() {
+        draw();
+        requestAnimationFrame(frame);
+      });
+    });
+  </script>
+</body>
+</html>
