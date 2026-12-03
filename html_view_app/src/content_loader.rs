@@ -13,12 +13,19 @@ pub fn load_content(window: &WebviewWindow, request: &ViewerRequest) -> Result<(
     };
 
     match &request.content {
-        ViewerContent::InlineHtml { html, base_dir: _ } => {
-            let mut final_html = html.clone();
-            if let Some(toolbar) = &toolbar_html {
-                final_html = inject_into_html(&final_html, toolbar, None);
+        ViewerContent::InlineHtml { html, base_dir } => {
+            let toolbar = toolbar_html.as_deref().unwrap_or("");
+            match base_dir {
+                Some(dir) => {
+                    let base_url = directory_url(&resolve(dir, request))?;
+                    let final_html = inject_into_html(html, toolbar, Some(base_url.as_str()));
+                    load_html_file(window, &final_html, request)?;
+                }
+                None if toolbar_html.is_some() => {
+                    load_inline_html(window, &inject_into_html(html, toolbar, None))?;
+                }
+                None => load_inline_html(window, html)?,
             }
-            load_inline_html(window, &final_html)?;
         }
         ViewerContent::LocalFile { path } => {
             let path = &resolve(path, request);
@@ -27,14 +34,11 @@ pub fn load_content(window: &WebviewWindow, request: &ViewerRequest) -> Result<(
                 let content = std::fs::read_to_string(path).context("Failed to read HTML file")?;
                 let base_path = path
                     .parent()
-                    .map(|p| p.to_path_buf())
-                    .unwrap_or_else(|| std::path::PathBuf::from("."));
-                let abs_path = std::fs::canonicalize(&base_path)
-                    .context("Failed to canonicalize base path")?;
-                let base_url = Url::from_file_path(&abs_path)
-                    .map_err(|_| anyhow::anyhow!("Invalid file path {:?}", abs_path))?;
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."));
+                let base_url = directory_url(base_path)?;
                 let final_html = inject_into_html(&content, toolbar, Some(base_url.as_str()));
-                load_inline_html(window, &final_html)?;
+                load_html_file(window, &final_html, request)?;
             } else {
                 // Use file URL to ensure relative paths (images, css) work correctly
                 let abs_path =
@@ -54,12 +58,9 @@ pub fn load_content(window: &WebviewWindow, request: &ViewerRequest) -> Result<(
             if let Some(toolbar) = &toolbar_html {
                 let content =
                     std::fs::read_to_string(&full_path).context("Failed to read app entry file")?;
-                let root =
-                    std::fs::canonicalize(root).context("Failed to canonicalize app root")?;
-                let base_url =
-                    Url::from_file_path(root).map_err(|_| anyhow::anyhow!("Invalid file path"))?;
+                let base_url = directory_url(root)?;
                 let final_html = inject_into_html(&content, toolbar, Some(base_url.as_str()));
-                load_inline_html(window, &final_html)?;
+                load_html_file(window, &final_html, request)?;
             } else {
                 let abs_path = std::fs::canonicalize(&full_path)
                     .context("Failed to canonicalize app entry file path")?;
@@ -116,6 +117,32 @@ fn resolve(path: &Path, request: &ViewerRequest) -> PathBuf {
         Some(dir) => dir.join(path),
         None => path.to_path_buf(),
     }
+}
+
+/// The `file:` address of a directory, ending in `/` so relative paths resolve inside it.
+fn directory_url(dir: &Path) -> Result<Url> {
+    let dir = std::fs::canonicalize(dir)
+        .with_context(|| format!("Failed to find directory {}", dir.display()))?;
+    Url::from_directory_path(&dir).map_err(|_| anyhow::anyhow!("Invalid directory path {:?}", dir))
+}
+
+/// Where the viewer writes a page that must load local files.
+pub fn page_file(request: &ViewerRequest) -> PathBuf {
+    std::env::temp_dir().join(format!("html_view_page_{}.html", request.id))
+}
+
+/// Show HTML from a temporary file.
+///
+/// A page loaded from a `data:` address may not load `file:` assets, so HTML whose `<base>`
+/// points at a local directory is shown from a file instead.
+fn load_html_file(window: &WebviewWindow, html: &str, request: &ViewerRequest) -> Result<()> {
+    let path = page_file(request);
+    std::fs::write(&path, html)
+        .with_context(|| format!("Failed to write page to {}", path.display()))?;
+    let url =
+        Url::from_file_path(&path).map_err(|_| anyhow::anyhow!("Invalid file path {:?}", path))?;
+    window.navigate(url).context("Failed to load HTML")?;
+    Ok(())
 }
 
 /// Load inline HTML into the window using a data URL.
@@ -206,16 +233,18 @@ fn generate_toolbar_html(options: &ToolbarOptions) -> String {
 fn inject_into_html(html: &str, toolbar: &str, base_url: Option<&str>) -> String {
     let mut result = html.to_string();
 
-    // Inject base URL if provided
+    // The base must come before any element that loads something, so it goes first in the head.
     if let Some(base) = base_url {
         let base_tag = format!(r#"<base href="{}">"#, base);
-        if let Some(head_end) = result.find("</head>") {
-            result.insert_str(head_end, &base_tag);
-        } else if let Some(html_start) = result.find("<html>") {
-            result.insert_str(html_start + 6, &format!("<head>{}</head>", base_tag));
-        } else {
-            result = format!("<head>{}</head>{}", base_tag, result);
-        }
+        let at = ["head", "html", "!doctype"]
+            .iter()
+            .find_map(|tag| after_start_tag(&result, tag))
+            .unwrap_or(0);
+        result.insert_str(at, &base_tag);
+    }
+
+    if toolbar.is_empty() {
+        return result;
     }
 
     // Inject toolbar
@@ -231,4 +260,55 @@ fn inject_into_html(html: &str, toolbar: &str, base_url: Option<&str>) -> String
     }
 
     result
+}
+
+/// The byte just past the start tag `<tag ...>`, matched without regard to case.
+fn after_start_tag(html: &str, tag: &str) -> Option<usize> {
+    let lower = html.to_ascii_lowercase();
+    let open = format!("<{tag}");
+    let mut from = 0;
+    while let Some(i) = lower[from..].find(&open) {
+        let start = from + i;
+        let next = lower[start + open.len()..].chars().next();
+        // `<head` must not match `<header`.
+        if next.is_some_and(|c| c == '>' || c.is_ascii_whitespace()) {
+            return lower[start..].find('>').map(|end| start + end + 1);
+        }
+        from = start + open.len();
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BASE: Option<&str> = Some("file:///assets/");
+    const TAG: &str = r#"<base href="file:///assets/">"#;
+
+    #[test]
+    fn base_goes_first_in_the_head() {
+        let html = r#"<!DOCTYPE html><html><HEAD lang="en"><link href="a.css"></HEAD><body></body></html>"#;
+        let out = inject_into_html(html, "", BASE);
+        assert!(
+            out.contains(&format!(r#"<HEAD lang="en">{TAG}<link"#)),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn base_without_a_head_follows_html_or_doctype() {
+        let out = inject_into_html("<html><header>x</header></html>", "", BASE);
+        assert_eq!(out, format!("<html>{TAG}<header>x</header></html>"));
+        let out = inject_into_html("<!doctype html><p>x</p>", "", BASE);
+        assert_eq!(out, format!("<!doctype html>{TAG}<p>x</p>"));
+        let out = inject_into_html("<p>x</p>", "", BASE);
+        assert_eq!(out, format!("{TAG}<p>x</p>"));
+    }
+
+    #[test]
+    fn directory_url_ends_in_a_slash() {
+        let dir = std::env::temp_dir();
+        assert!(directory_url(&dir).unwrap().as_str().ends_with('/'));
+    }
 }

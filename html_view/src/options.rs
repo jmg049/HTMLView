@@ -398,14 +398,23 @@ impl ViewerOptionsBuilder {
 
     /// Open the viewer with inline HTML content.
     pub fn show_html<S: Into<String>>(
-        mut self,
+        self,
         html: S,
     ) -> Result<crate::ViewerResult, crate::ViewerError> {
+        crate::open(self.html(html).options)
+    }
+
+    /// Set inline HTML, keeping a base directory set by [`base_dir`](Self::base_dir).
+    fn html<S: Into<String>>(mut self, html: S) -> Self {
+        let base_dir = match &mut self.options.content {
+            ViewerContent::InlineHtml { base_dir, .. } => base_dir.take(),
+            _ => None,
+        };
         self.options.content = ViewerContent::InlineHtml {
             html: html.into(),
-            base_dir: None,
+            base_dir,
         };
-        crate::open(self.options)
+        self
     }
 
     /// Open the viewer with a local file.
@@ -458,6 +467,26 @@ impl Default for ViewerOptions {
             environment: EnvironmentOptions::default(),
             dialog: html_view_shared::DialogOptions::default(),
             wait: ViewerWaitMode::Blocking,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn show_html_keeps_base_dir() {
+        let opts = ViewerOptions::new()
+            .base_dir("/assets".into())
+            .html("<img src='a.png'>")
+            .build();
+        match opts.content {
+            ViewerContent::InlineHtml { html, base_dir } => {
+                assert_eq!(html, "<img src='a.png'>");
+                assert_eq!(base_dir, Some("/assets".into()));
+            }
+            other => panic!("{other:?}"),
         }
     }
 }

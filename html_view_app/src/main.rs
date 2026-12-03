@@ -77,6 +77,9 @@ fn main() -> anyhow::Result<()> {
         }
     };
 
+    // A page that loads local files is shown from a temporary file.
+    let _ = std::fs::remove_file(content_loader::page_file(&request));
+
     // Write result
     let result_json = serde_json::to_string_pretty(&exit_status)?;
     std::fs::write(&args.result_path, result_json)?;
