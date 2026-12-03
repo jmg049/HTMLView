@@ -1,0 +1,22 @@
+[package]
+name = "html_view_harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Drives a real html_view_app window without a desktop: run JavaScript, click, type, read the page and save screenshots."
+publish = false
+
+[dependencies]
+html_view = { path = "../html_view" }
+html_view_shared = { path = "../html_view_shared" }
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+clap.workspace = true
+url.workspace = true
+base64 = "0.22"
+ureq = { version = "3.2.0", default-features = false }
+
+[dev-dependencies]
+tempfile = "3.5"

@@ -4,6 +4,7 @@ members = [
     "html_view_shared",
     "html_view_app",
     "html_view_cli",
+    "html_view_harness",
 ]
 resolver = "3"
 
