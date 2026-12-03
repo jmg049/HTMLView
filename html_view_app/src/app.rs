@@ -247,21 +247,25 @@ fn watch_commands(
         .context("Failed to get command filename")?
         .to_owned();
 
+    // The last command carried out. Writing a file raises several events, and reading the
+    // command file raises one more, so each command is acted on only once.
+    let mut last_seq = None;
+
     // Process events
     loop {
         match rx.recv() {
             Ok(Ok(event)) => {
-                // Check if this event is for our command file
                 let is_command_file = event
                     .paths
                     .iter()
                     .any(|p| p.file_name() == Some(command_filename.as_ref()));
 
-                if is_command_file {
-                    // Process any event type for the command file
-                    if let Err(e) = process_command_file(&command_path, &window, &request) {
-                        eprintln!("Failed to process command: {}", e);
-                    }
+                if is_command_file
+                    && (event.kind.is_create() || event.kind.is_modify())
+                    && let Err(e) =
+                        process_command_file(&command_path, &window, &request, &mut last_seq)
+                {
+                    eprintln!("Failed to process command: {}", e);
                 }
             }
             Ok(Err(e)) => {
@@ -282,11 +286,18 @@ fn process_command_file(
     path: &PathBuf,
     window: &WebviewWindow,
     request: &ViewerRequest,
+    last_seq: &mut Option<u64>,
 ) -> Result<()> {
     // Read command file
     let data = std::fs::read_to_string(path).context("Failed to read command file")?;
 
     let command: ViewerCommand = serde_json::from_str(&data).context("Failed to parse command")?;
+
+    let ViewerCommand::Refresh { seq, .. } = &command;
+    if *last_seq == Some(*seq) {
+        return Ok(());
+    }
+    *last_seq = Some(*seq);
 
     // Execute command
     let response = match &command {
