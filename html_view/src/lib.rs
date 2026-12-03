@@ -297,3 +297,8 @@ pub fn open_with_channel(
         )),
     }
 }
+
+/// Compiles the examples in the channel guide, `CHANNEL.md`.
+#[cfg(doctest)]
+#[doc = include_str!("../CHANNEL.md")]
+struct ChannelGuide;

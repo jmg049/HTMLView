@@ -26,6 +26,8 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! The guide in `CHANNEL.md`, next to this crate's README, explains the channel step by step.
+//!
 //! # In the page
 //!
 //! A page the caller loaded gets a `window.htmlview` object before its own scripts run:

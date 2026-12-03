@@ -132,7 +132,9 @@ In the page, `window.htmlview` has:
 * `onArray(fn)`: `fn(name, array)` gets each array Rust sends with `send_array` or `send_latest`, as a typed array such as `Float32Array`.
 * `send(value)`: sends a JSON value to Rust, which reads it with `recv`, `recv_timeout`, `try_recv` or `iter`.
 
-Messages sent before the page is listening wait until it is. `send_latest` replaces an array of the same name that the page has not received yet, so a slow page skips frames instead of falling behind. Only content you loaded gets the channel; web pages reached by navigation do not. See the `channel` module docs and the `channel_slider` and `channel_plot` examples.
+Messages sent before the page is listening wait until it is, and each message arrives once, in order, even if the page reloads. `send_latest` replaces an array of the same name that the page has not received yet, so a slow page skips frames instead of falling behind. Only content you loaded gets the channel; web pages reached by navigation do not.
+
+The [channel guide](CHANNEL.md) covers opening and closing, what happens when the page falls behind, what is delivered, and security. The `channel_slider` and `channel_plot` examples show it running.
 
 ## Security
 
