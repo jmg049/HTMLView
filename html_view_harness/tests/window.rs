@@ -208,3 +208,18 @@ fn toolbar_buttons_reach_the_viewer() {
         .unwrap();
     assert!(window.wait_exit(Duration::from_millis(500)).is_err());
 }
+
+#[test]
+#[ignore = "needs Xvfb, WebKitWebDriver and `cargo build -p html_view_app`"]
+fn devtools_option_reaches_the_webview() {
+    for enabled in [false, true] {
+        let mut options = ViewerOptions::inline_html("<p>devtools</p>");
+        options.behaviour.enable_devtools = enabled;
+        let window = Window::open(options).expect(NEEDS);
+        let settings = window.settings().unwrap();
+        assert_eq!(settings["devtools"], enabled, "{settings}");
+        if cfg!(target_os = "linux") {
+            assert_eq!(settings["source"], "webkit", "{settings}");
+        }
+    }
+}

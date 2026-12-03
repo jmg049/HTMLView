@@ -33,6 +33,10 @@ window.save_screenshot("window.png")?;
 # Ok::<(), html_view_harness::Error>(())
 ```
 
+## Viewer settings
+
+Under automation the viewer sets `window.__HTML_VIEW_SETTINGS__` on each page, for example `{"devtools": true, "source": "webkit"}`. `Window::settings()` returns it. On Linux the devtools value is read back from WebKit; on other systems it is the value that was asked for.
+
 ## Tests
 
 The window tests are ignored by default because they need the tools above:

@@ -287,6 +287,16 @@ impl Window {
         }
     }
 
+    /// The settings the viewer reports for the page on show, such as `{"devtools": true}`.
+    ///
+    /// Under automation the viewer sets `window.__HTML_VIEW_SETTINGS__` when a page finishes
+    /// loading. On Linux `devtools` is read back from WebKit (`"source": "webkit"`); elsewhere
+    /// it is the value that was asked for (`"source": "request"`).
+    pub fn settings(&self) -> Result<Value> {
+        self.wait_for("window.__HTML_VIEW_SETTINGS__", Duration::from_secs(10))?;
+        self.eval("return window.__HTML_VIEW_SETTINGS__")
+    }
+
     /// The first element matching the CSS selector.
     fn find(&self, selector: &str) -> Result<String> {
         let value = self.request(

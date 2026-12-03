@@ -58,15 +58,22 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
                 .cloned()
                 .context("Main window not configured")?;
             let behaviour = request_arc.behaviour.clone();
+            let requested_devtools = behaviour.enable_devtools;
+            let automation = std::env::var("TAURI_WEBVIEW_AUTOMATION").is_ok_and(|v| v == "true");
             let window = WebviewWindowBuilder::from_config(app.handle(), &window_config)?
                 .devtools(behaviour.enable_devtools)
                 .on_navigation(move |url| {
                     let current = content.0.lock().unwrap_or_else(|e| e.into_inner());
                     crate::navigation::is_allowed(url, &current, &behaviour)
                 })
-                .on_page_load(move |_window, payload| {
-                    if payload.event() == PageLoadEvent::Started {
+                .on_page_load(move |window, payload| match payload.event() {
+                    PageLoadEvent::Started => {
                         *crate::protocol::lock(&session.current_url) = Some(payload.url().clone());
+                    }
+                    PageLoadEvent::Finished => {
+                        if automation {
+                            report_settings(&window, requested_devtools);
+                        }
                     }
                 })
                 .build()?;
@@ -183,6 +190,34 @@ async fn show_open_dialog(
     let file_path = app.dialog().file().blocking_pick_file();
 
     Ok(file_path.map(|fp| fp.to_string()))
+}
+
+/// Tell the page the settings the webview is using, as `window.__HTML_VIEW_SETTINGS__`.
+///
+/// Only done under automation (`TAURI_WEBVIEW_AUTOMATION=true`), so tests can check that
+/// options reached the webview. On Linux the devtools value is read back from WebKit; elsewhere
+/// it is the value that was asked for.
+fn report_settings(window: &WebviewWindow, requested_devtools: bool) {
+    let target = window.clone();
+    let report = move |devtools: bool, source: &str| {
+        let settings = serde_json::json!({ "devtools": devtools, "source": source });
+        let _ = target.eval(format!("window.__HTML_VIEW_SETTINGS__ = {settings};"));
+    };
+    #[cfg(target_os = "linux")]
+    {
+        let fallback = report.clone();
+        let read = window.with_webview(move |webview| {
+            use webkit2gtk::{SettingsExt, WebViewExt};
+            let devtools = WebViewExt::settings(&webview.inner())
+                .is_some_and(|settings| settings.enables_developer_extras());
+            report(devtools, "webkit");
+        });
+        if read.is_err() {
+            fallback(requested_devtools, "request");
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    report(requested_devtools, "request");
 }
 
 /// Configure the window based on WindowOptions.
