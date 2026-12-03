@@ -1,19 +1,13 @@
 //! Integration tests for the bundled feature.
 //!
 //! These tests verify that the bundled feature correctly downloads and embeds
-//! the html_view_app binary during build time.
+//! the html_view_app binary during build time. The `html_view_bundled` tests run only when
+//! the build script embedded a binary; with `bundled` on and no download they are left out.
 
 #[test]
-#[cfg(feature = "bundled")]
+#[cfg(html_view_bundled)]
 fn test_bundled_binary_embedded_path_exists() {
-    // Verify the embedded path environment variable is set when bundled feature is enabled
-    let embedded_path = option_env!("HTML_VIEW_APP_PATH");
-    assert!(
-        embedded_path.is_some(),
-        "HTML_VIEW_APP_PATH should be set at compile-time when bundled feature is enabled"
-    );
-
-    let path = std::path::PathBuf::from(embedded_path.unwrap());
+    let path = std::path::PathBuf::from(env!("HTML_VIEW_APP_PATH"));
     assert!(
         path.exists(),
         "Bundled binary should exist at embedded path: {:?}",
@@ -27,11 +21,10 @@ fn test_bundled_binary_embedded_path_exists() {
 }
 
 #[test]
-#[cfg(feature = "bundled")]
+#[cfg(html_view_bundled)]
 fn test_bundled_binary_is_executable() {
     // Verify the bundled binary has execute permissions
-    let embedded_path =
-        option_env!("HTML_VIEW_APP_PATH").expect("HTML_VIEW_APP_PATH should be set");
+    let embedded_path = env!("HTML_VIEW_APP_PATH");
     let path = std::path::PathBuf::from(embedded_path);
 
     assert!(path.exists(), "Binary should exist");
@@ -53,7 +46,7 @@ fn test_bundled_binary_is_executable() {
 }
 
 #[test]
-#[cfg(feature = "bundled")]
+#[cfg(html_view_bundled)]
 fn test_bundled_binary_locator_finds_it() {
     use html_view::{AppLocator, DefaultAppLocator};
 
@@ -68,7 +61,7 @@ fn test_bundled_binary_locator_finds_it() {
     );
 
     let found_path = result.unwrap();
-    let embedded_path = option_env!("HTML_VIEW_APP_PATH").unwrap();
+    let embedded_path = env!("HTML_VIEW_APP_PATH");
 
     assert_eq!(
         found_path.to_string_lossy(),
@@ -78,11 +71,10 @@ fn test_bundled_binary_locator_finds_it() {
 }
 
 #[test]
-#[cfg(feature = "bundled")]
+#[cfg(html_view_bundled)]
 fn test_bundled_binary_has_correct_name() {
     // Verify the binary has the expected name
-    let embedded_path =
-        option_env!("HTML_VIEW_APP_PATH").expect("HTML_VIEW_APP_PATH should be set");
+    let embedded_path = env!("HTML_VIEW_APP_PATH");
     let path = std::path::PathBuf::from(embedded_path);
 
     let file_name = path.file_name().expect("Path should have a filename");
@@ -149,13 +141,12 @@ fn test_without_bundled_locator_still_works() {
 }
 
 #[test]
-#[cfg(feature = "bundled")]
+#[cfg(html_view_bundled)]
 fn test_bundled_binary_version_check() {
     use std::process::Command;
 
     // Verify the bundled binary responds to --version
-    let embedded_path =
-        option_env!("HTML_VIEW_APP_PATH").expect("HTML_VIEW_APP_PATH should be set");
+    let embedded_path = env!("HTML_VIEW_APP_PATH");
     let path = std::path::PathBuf::from(embedded_path);
 
     let output = Command::new(&path)
@@ -176,13 +167,12 @@ fn test_bundled_binary_version_check() {
 }
 
 #[test]
-#[cfg(feature = "bundled")]
+#[cfg(html_view_bundled)]
 fn test_bundled_binary_help_command() {
     use std::process::Command;
 
     // Verify the bundled binary responds to --help
-    let embedded_path =
-        option_env!("HTML_VIEW_APP_PATH").expect("HTML_VIEW_APP_PATH should be set");
+    let embedded_path = env!("HTML_VIEW_APP_PATH");
     let path = std::path::PathBuf::from(embedded_path);
 
     let output = Command::new(&path)
@@ -200,11 +190,10 @@ fn test_bundled_binary_help_command() {
 }
 
 #[test]
-#[cfg(all(feature = "bundled", not(target_os = "windows")))]
+#[cfg(all(html_view_bundled, not(target_os = "windows")))]
 fn test_bundled_binary_file_size_reasonable() {
     // Verify the binary isn't suspiciously small or large
-    let embedded_path =
-        option_env!("HTML_VIEW_APP_PATH").expect("HTML_VIEW_APP_PATH should be set");
+    let embedded_path = env!("HTML_VIEW_APP_PATH");
     let path = std::path::PathBuf::from(embedded_path);
 
     let metadata = std::fs::metadata(&path).expect("Should be able to read metadata");

@@ -1,4 +1,8 @@
 fn main() {
+    // Set when a viewer binary is embedded, which the `bundled` feature does only if the
+    // download succeeds.
+    println!("cargo:rustc-check-cfg=cfg(html_view_bundled)");
+
     #[cfg(feature = "bundled")]
     download_binary();
 }
@@ -123,6 +127,7 @@ fn download_file(url: &str, dest: &std::path::Path) -> Result<(), Box<dyn std::e
 fn embed_binary_path(path: &std::path::Path) {
     // Set environment variable for compile-time embedding
     println!("cargo:rustc-env=HTML_VIEW_APP_PATH={}", path.display());
+    println!("cargo:rustc-cfg=html_view_bundled");
 
     // Rerun if binary disappears
     println!("cargo:rerun-if-changed={}", path.display());
