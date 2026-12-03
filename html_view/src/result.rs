@@ -120,7 +120,7 @@ impl ViewerHandle {
         self.read_result_file()
     }
 
-    /// Attempt to terminate the viewer process early.
+    /// Stop the viewer process, and wait until it has exited.
     ///
     /// # Example
     ///
@@ -137,6 +137,8 @@ impl ViewerHandle {
     /// ```
     pub fn terminate(&mut self) -> Result<(), ViewerError> {
         self.child.kill()?;
+        // Reap the process so it is gone when this returns.
+        self.child.wait()?;
         Ok(())
     }
 
