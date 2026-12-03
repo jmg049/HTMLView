@@ -441,16 +441,12 @@ impl Window {
 impl Drop for Window {
     fn drop(&mut self) {
         let _ = self.request("DELETE", "", None);
-        for child in [
-            Some(&mut self.app),
-            Some(&mut self.driver),
-            self.xvfb.as_mut(),
-        ]
-        .into_iter()
-        .flatten()
-        {
+        for child in [&mut self.app, &mut self.driver] {
             let _ = child.kill();
             let _ = child.wait();
+        }
+        if let Some(xvfb) = self.xvfb.as_mut() {
+            stop_xvfb(xvfb);
         }
         let _ = fs::remove_dir_all(&self.dir);
         let _ = fs::remove_file(&self.page_path);
@@ -491,7 +487,7 @@ fn find_tool(name: &'static str) -> Result<PathBuf> {
 fn start_xvfb() -> Result<(Child, String)> {
     let xvfb = find_tool("Xvfb")?;
     for n in 90..200 {
-        if Path::new(&format!("/tmp/.X{n}-lock")).exists() {
+        if display_in_use(n) {
             continue;
         }
         let mut child = Command::new(&xvfb)
@@ -518,6 +514,38 @@ fn start_xvfb() -> Result<(Child, String)> {
     Err(Error::Display(
         "no free display number in :90 to :199".into(),
     ))
+}
+
+/// Whether a running X server holds display `n`. A lock file left by a server that was killed
+/// does not count: Xvfb replaces such a file itself.
+fn display_in_use(n: u32) -> bool {
+    let Ok(lock) = fs::read_to_string(format!("/tmp/.X{n}-lock")) else {
+        return false;
+    };
+    match lock.trim().parse::<u32>() {
+        Ok(pid) => Path::new(&format!("/proc/{pid}")).exists(),
+        // An unreadable lock may belong to a server that is starting.
+        Err(_) => true,
+    }
+}
+
+/// Stop Xvfb with SIGTERM so that it removes its lock file, then kill it if it lingers.
+fn stop_xvfb(child: &mut Child) {
+    let stopped = Command::new("kill")
+        .args(["-TERM", &child.id().to_string()])
+        .status()
+        .is_ok_and(|s| s.success());
+    if stopped {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(2) {
+            if let Ok(Some(_)) = child.try_wait() {
+                return;
+            }
+            sleep(Duration::from_millis(20));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// A TCP port that was free a moment ago.
