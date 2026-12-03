@@ -168,3 +168,43 @@ fn timeout_closes_the_window_and_reports_it() {
         "{status:?}"
     );
 }
+
+/// Options that show `html` with the custom toolbar.
+fn with_toolbar(html: &str) -> ViewerOptions {
+    let mut options = ViewerOptions::inline_html(html);
+    options.window.toolbar.show = true;
+    options
+}
+
+#[test]
+#[ignore = "needs Xvfb, WebKitWebDriver and `cargo build -p html_view_app`"]
+fn toolbar_close_button_closes_the_window() {
+    let mut window = Window::open(with_toolbar("<p>page</p>")).expect(NEEDS);
+    // The window can close before WebDriver answers the click, so its reply is not checked.
+    let _ = window.click("[data-html-view-action='close']");
+    let status = window.wait_exit(Duration::from_secs(10)).unwrap();
+    assert!(
+        matches!(status.reason, ViewerExitReason::ClosedByUser),
+        "{status:?}"
+    );
+}
+
+#[test]
+#[ignore = "needs Xvfb, WebKitWebDriver and `cargo build -p html_view_app`"]
+fn toolbar_buttons_reach_the_viewer() {
+    let mut window = Window::open(with_toolbar("<p>page</p>")).expect(NEEDS);
+    for action in ["maximize", "minimize"] {
+        window
+            .click(&format!("[data-html-view-action='{action}']"))
+            .unwrap();
+    }
+    // Each button reports whether the viewer carried out its action.
+    window
+        .wait_for(
+            "document.querySelector(\"[data-html-view-action='minimize']\").dataset.result === 'ok' && \
+             document.querySelector(\"[data-html-view-action='maximize']\").dataset.result === 'ok'",
+            Duration::from_secs(10),
+        )
+        .unwrap();
+    assert!(window.wait_exit(Duration::from_millis(500)).is_err());
+}

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Position, State, WebviewWindow,
-    WebviewWindowBuilder,
+    WebviewWindowBuilder, webview::PageLoadEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
@@ -35,8 +35,17 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
             show_message_dialog,
             show_open_dialog
         ])
+        .register_asynchronous_uri_scheme_protocol(
+            crate::protocol::SCHEME,
+            |ctx, request, responder| {
+                crate::protocol::handle(ctx.app_handle(), ctx.webview_label(), request, responder)
+            },
+        )
         .setup(move |app| {
             app.manage(request_arc.clone());
+
+            let session = Arc::new(crate::protocol::Session::new(&request_arc));
+            app.manage(session.clone());
 
             let content = Arc::new(CurrentContent(Mutex::new(request_arc.content.clone())));
             app.manage(content.clone());
@@ -54,6 +63,11 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
                 .on_navigation(move |url| {
                     let current = content.0.lock().unwrap_or_else(|e| e.into_inner());
                     crate::navigation::is_allowed(url, &current, &behaviour)
+                })
+                .on_page_load(move |_window, payload| {
+                    if payload.event() == PageLoadEvent::Started {
+                        *crate::protocol::lock(&session.current_url) = Some(payload.url().clone());
+                    }
                 })
                 .build()?;
 
@@ -349,6 +363,8 @@ fn execute_refresh(
 
     let current = window.state::<Arc<CurrentContent>>();
     *current.0.lock().unwrap_or_else(|e| e.into_inner()) = content.clone();
+    let session = window.state::<Arc<crate::protocol::Session>>();
+    *crate::protocol::lock(&session.content) = content.clone();
 
     // Use existing content loader
     crate::content_loader::load_content(window, &refresh_request)

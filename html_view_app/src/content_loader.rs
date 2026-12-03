@@ -1,13 +1,17 @@
 use anyhow::{Context, Result};
 use html_view_shared::{ToolbarOptions, ViewerContent, ViewerRequest};
 use std::path::{Path, PathBuf};
-use tauri::WebviewWindow;
+use tauri::{Manager, WebviewWindow};
 use url::Url;
 
 /// Load content into the window based on ViewerContent type.
 pub fn load_content(window: &WebviewWindow, request: &ViewerRequest) -> Result<()> {
     let toolbar_html = if request.window.toolbar.show {
-        Some(generate_toolbar_html(&request.window.toolbar))
+        let session = window.state::<std::sync::Arc<crate::protocol::Session>>();
+        Some(generate_toolbar_html(
+            &request.window.toolbar,
+            &session.token,
+        ))
     } else {
         None
     };
@@ -177,20 +181,25 @@ fn load_inline_html(window: &WebviewWindow, html: &str) -> Result<()> {
 }
 
 /// Generate HTML for the custom toolbar.
-fn generate_toolbar_html(options: &ToolbarOptions) -> String {
-    // NOTE: The generated toolbar uses inline `onclick` handlers that call
-    // `window.__TAURI__.invoke('toolbar_action', { action: '...' })` to send
-    // commands to the Rust backend. Tauri's recommended frontend API is
-    // `@tauri-apps/api` (which exposes an `invoke` function), but in many
-    // packaging setups `window.__TAURI__` is available as a backwards
-    // compatibility shim. If you change your frontend bundling or update
-    // Tauri, ensure the `invoke` function is reachable from the global
-    // `window` object, or adapt these handlers to use your frontend's
-    // API (e.g. `import { invoke } from '@tauri-apps/api'`).
-
+///
+/// Each button asks the viewer to act through the `htmlview:` scheme (see `protocol.rs`) and
+/// sets its `data-result` to `ok` or `error` when the viewer replies.
+fn generate_toolbar_html(options: &ToolbarOptions, token: &str) -> String {
     let title = options.title_text.as_deref().unwrap_or("HTML Viewer");
     let bg_color = options.background_color.as_deref().unwrap_or("#f0f0f0");
     let text_color = options.text_color.as_deref().unwrap_or("#333333");
+    let base = crate::protocol::Session::base_url();
+    let button = |action: &str, label: &str| {
+        format!(
+            r#"<button data-html-view-action="{action}" onclick="const b = this; fetch('{base}window/{action}?t={token}', {{ method: 'POST' }}).then(r => b.dataset.result = r.ok ? 'ok' : 'error', () => b.dataset.result = 'error')" style="border: none; background: transparent; cursor: pointer; color: inherit; padding: 4px;">{label}</button>"#
+        )
+    };
+    let buttons = [
+        button("minimize", "&#9472;"),
+        button("maximize", "&#9633;"),
+        button("close", "&#10005;"),
+    ]
+    .concat();
 
     format!(
         r#"
@@ -199,8 +208,8 @@ fn generate_toolbar_html(options: &ToolbarOptions) -> String {
             background: {bg_color};
             color: {text_color};
             display: flex;
-            align_items: center;
-            justify_content: space-between;
+            align-items: center;
+            justify-content: space-between;
             padding: 0 10px;
             font-family: system-ui, sans-serif;
             font-size: 12px;
@@ -212,20 +221,13 @@ fn generate_toolbar_html(options: &ToolbarOptions) -> String {
             z-index: 999999;
             box-shadow: 0 1px 2px rgba(0,0,0,0.1);
         ">
-            <div data-tauri-drag-region style="flex: 1; display: flex; align_items: center;">
+            <div data-tauri-drag-region style="flex: 1; display: flex; align-items: center;">
                 <span data-tauri-drag-region style="font-weight: 600;">{title}</span>
             </div>
-            <div style="display: flex; gap: 8px;">
-                <button onclick="window.__TAURI__.invoke('toolbar_action', {{ action: 'minimize' }})" style="border: none; background: transparent; cursor: pointer; color: inherit; padding: 4px;">&#9472;</button>
-                <button onclick="window.__TAURI__.invoke('toolbar_action', {{ action: 'maximize' }})" style="border: none; background: transparent; cursor: pointer; color: inherit; padding: 4px;">&#9633;</button>
-                <button onclick="window.__TAURI__.invoke('toolbar_action', {{ action: 'close' }})" style="border: none; background: transparent; cursor: pointer; color: inherit; padding: 4px;">&#10005;</button>
-            </div>
+            <div style="display: flex; gap: 8px;">{buttons}</div>
         </div>
-        <div style="height: 30px;"></div> <!-- Spacer -->
-        "#,
-        bg_color = bg_color,
-        text_color = text_color,
-        title = title
+        <div style="height: 30px;"></div>
+        "#
     )
 }
 
