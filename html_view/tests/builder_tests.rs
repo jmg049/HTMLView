@@ -1,15 +1,14 @@
-//! Tests for ViewerOptionsBuilder
+//! Tests for ViewerOptionsBuilder. None of them open a window.
 //!
 //! Run with: cargo test -p html_view --test builder_tests
 
-use html_view::ViewerOptions;
+use html_view::{ViewerContent, ViewerOptions, ViewerWaitMode};
 use std::path::PathBuf;
 
 #[test]
 fn test_builder_width() {
-    let result = ViewerOptions::new().width(800).show();
-    // Will fail because no content set or binary not found
-    assert!(result.is_err());
+    let opts = ViewerOptions::new().width(800).build();
+    assert_eq!(opts.window.width, Some(800));
 }
 
 #[test]
@@ -103,114 +102,102 @@ fn test_builder_method_chaining() {
 }
 
 #[test]
-fn test_builder_show_file() {
-    let path = PathBuf::from("/tmp/test.html");
-    let result = ViewerOptions::new().width(800).show_file(path);
-
-    // Will fail because file doesn't exist, but we verify it compiles
-    assert!(result.is_err());
-}
-
-#[test]
-fn test_builder_show_app_dir() {
-    let root = PathBuf::from("/tmp/app");
-    let result = ViewerOptions::new()
-        .width(800)
-        .show_app_dir(root, Some("index.html".to_string()));
-
-    // Will fail because directory doesn't exist, but we verify it compiles
-    assert!(result.is_err());
-}
-
-#[test]
-fn test_builder_show_url() {
-    let url = url::Url::parse("https://example.com").unwrap();
-    let result = ViewerOptions::new().width(800).show_url(url);
-
-    // Will fail because binary not found or network issues, but we verify it compiles
-    assert!(result.is_err());
+fn test_builder_content() {
+    let opts = ViewerOptions::new()
+        .content(ViewerContent::AppDir {
+            root: PathBuf::from("/tmp/app"),
+            entry: Some("index.html".to_string()),
+        })
+        .build();
+    assert!(matches!(opts.content, ViewerContent::AppDir { .. }));
 }
 
 #[test]
 fn test_builder_real_world_pattern_1() {
     // Common pattern: quick window with custom size
-    let result = ViewerOptions::new()
+    let opts = ViewerOptions::new()
         .width(640)
         .height(480)
         .title("My App")
-        .show_html("<h1>Hello</h1>");
-
-    assert!(result.is_err()); // Binary not found in test environment
+        .build();
+    assert_eq!(
+        (opts.window.width, opts.window.height),
+        (Some(640), Some(480))
+    );
+    assert_eq!(opts.window.title.as_deref(), Some("My App"));
 }
 
 #[test]
 fn test_builder_real_world_pattern_2() {
     // Common pattern: non-blocking with devtools
-    let result = ViewerOptions::new()
+    let opts = ViewerOptions::new()
         .non_blocking()
         .devtools()
         .timeout(5)
-        .show_html("<h1>Debug Window</h1>");
-
-    assert!(result.is_ok())
+        .build();
+    assert_eq!(opts.wait, ViewerWaitMode::NonBlocking);
+    assert!(opts.behaviour.enable_devtools);
+    assert_eq!(opts.environment.timeout_seconds, Some(5));
 }
 
 #[test]
 fn test_builder_real_world_pattern_3() {
     // Common pattern: frameless transparent window
-    let result = ViewerOptions::new()
+    let opts = ViewerOptions::new()
         .transparent()
         .no_decorations()
         .always_on_top()
         .fixed_size()
-        .width(400)
-        .height(300)
-        .show_html("<div style='background: rgba(255,255,255,0.9)'>Floating</div>");
-
-    assert!(result.is_err());
+        .build();
+    assert!(opts.window.transparent);
+    assert!(!opts.window.decorations);
+    assert!(opts.window.always_on_top);
+    assert!(!opts.window.resizable);
 }
 
 #[test]
 fn test_builder_real_world_pattern_4() {
     // Common pattern: remote content with domain restrictions
-    let url = url::Url::parse("https://example.com").unwrap();
-    let result = ViewerOptions::new()
+    let opts = ViewerOptions::new()
         .allowed_domains(vec!["example.com".to_string()])
-        .show_url(url);
-
-    assert!(result.is_err());
+        .build();
+    assert!(opts.behaviour.allow_external_navigation);
+    assert_eq!(
+        opts.behaviour.allowed_domains,
+        Some(vec!["example.com".to_string()])
+    );
 }
 
 #[test]
 fn test_builder_ergonomics_comparison() {
-    // Old way (direct mutation)
-    let mut opts_old = ViewerOptions::inline_html("<h1>Test</h1>");
+    // Direct mutation and the builder give the same options
+    let mut opts_old = ViewerOptions::inline_html("");
     opts_old.window.width = Some(800);
-    opts_old.window.height = Some(600);
     opts_old.window.title = Some("Test".to_string());
     opts_old.behaviour.enable_devtools = true;
 
-    // New way (builder)
-    let result_new = ViewerOptions::new()
+    let opts_new = ViewerOptions::new()
         .width(800)
-        .height(600)
         .title("Test")
         .devtools()
-        .show_html("<h1>Test</h1>");
+        .build();
 
-    // Builder way is more concise and chains naturally
-    assert!(result_new.is_err()); // Binary not found in tests
+    assert_eq!(opts_old.window.width, opts_new.window.width);
+    assert_eq!(opts_old.window.title, opts_new.window.title);
+    assert_eq!(
+        opts_old.behaviour.enable_devtools,
+        opts_new.behaviour.enable_devtools
+    );
 }
 
 #[test]
 fn test_builder_base_dir_with_inline_html() {
     let dir = PathBuf::from("/tmp/assets");
-    let result = ViewerOptions::new()
-        .base_dir(dir.clone())
-        .show_html(r#"<img src="logo.png">"#);
-
-    // base_dir should be set for relative path resolution
-    assert!(result.is_err());
+    let opts = ViewerOptions::new().base_dir(dir.clone()).build();
+    match opts.content {
+        ViewerContent::InlineHtml { base_dir, .. } => assert_eq!(base_dir, Some(dir)),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]

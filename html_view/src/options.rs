@@ -376,6 +376,19 @@ impl ViewerOptionsBuilder {
         self
     }
 
+    /// Return the configured options without opening a window.
+    ///
+    /// ```
+    /// use html_view::ViewerOptions;
+    ///
+    /// let opts = ViewerOptions::new().title("Plot").timeout(5).build();
+    /// assert_eq!(opts.window.title.as_deref(), Some("Plot"));
+    /// assert_eq!(opts.environment.timeout_seconds, Some(5));
+    /// ```
+    pub fn build(self) -> ViewerOptions {
+        self.options
+    }
+
     /// Open the viewer with the configured options.
     ///
     /// This requires content to be set. If content is not set, it defaults to empty HTML.
