@@ -83,7 +83,8 @@ pub struct ViewerOptions {
 /// assert_eq!(opts.wait, ViewerWaitMode::Blocking);
 ///
 /// // This call will block until the window is closed
-/// html_view::open(opts).unwrap();
+/// html_view::open(opts)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// Non-blocking mode:
@@ -94,13 +95,14 @@ pub struct ViewerOptions {
 /// let mut opts = ViewerOptions::inline_html("<h1>Hello</h1>");
 /// opts.wait = ViewerWaitMode::NonBlocking;
 ///
-/// match html_view::open(opts).unwrap() {
+/// match html_view::open(opts)? {
 ///     ViewerResult::NonBlocking(handle) => {
 ///         // Returns immediately, window is open in background
 ///         println!("Window opened with ID: {}", handle.id);
 ///     }
-///     _ => unreachable!(),
+///     ViewerResult::Blocking(_) => {}
 /// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewerWaitMode {
@@ -205,8 +207,9 @@ impl ViewerOptions {
     /// use html_view::ViewerOptions;
     /// use url::Url;
     ///
-    /// let url = Url::parse("https://example.com").unwrap();
+    /// let url = Url::parse("https://example.com")?;
     /// let options = ViewerOptions::remote_url(url);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn remote_url(url: url::Url) -> Self {
         Self {

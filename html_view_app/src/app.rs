@@ -33,7 +33,7 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
             toolbar_action,
             show_notification,
             show_message_dialog,
-            show_open_dialog
+            open_dialog::show_open_dialog
         ])
         .register_asynchronous_uri_scheme_protocol(
             crate::protocol::SCHEME,
@@ -125,9 +125,8 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
                     std::thread::sleep(Duration::from_secs(timeout_secs));
 
                     // Update exit reason
-                    if let Ok(mut reason) = exit_reason.lock() {
-                        *reason = ViewerExitReason::TimedOut;
-                    }
+                    *exit_reason.lock().unwrap_or_else(|e| e.into_inner()) =
+                        ViewerExitReason::TimedOut;
 
                     // Close window
                     let _ = window_for_timeout.close();
@@ -143,7 +142,10 @@ pub fn run_app(request: ViewerRequest) -> Result<ViewerExitStatus> {
         .run_return(|_app_handle, _event| {});
 
     // Return the exit status
-    let reason = exit_reason.lock().unwrap().clone();
+    let reason = exit_reason
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     Ok(ViewerExitStatus {
         id: request.id,
         reason,
@@ -218,19 +220,25 @@ fn show_message_dialog(
     }
 }
 
-#[tauri::command]
-async fn show_open_dialog(
-    app: AppHandle,
-    state: State<'_, Arc<ViewerRequest>>,
-) -> Result<Option<String>, String> {
-    if !state.dialog.allow_file_dialogs {
-        return Err("File dialogs not allowed".to_string());
+// `#[tauri::command]` generates an `unreachable!` for an async command that returns a `Result`.
+#[allow(clippy::unreachable)]
+mod open_dialog {
+    use super::*;
+
+    #[tauri::command]
+    pub(crate) async fn show_open_dialog(
+        app: AppHandle,
+        state: State<'_, Arc<ViewerRequest>>,
+    ) -> Result<Option<String>, String> {
+        if !state.dialog.allow_file_dialogs {
+            return Err("File dialogs not allowed".to_string());
+        }
+
+        // Use blocking API which is simpler for this use case
+        let file_path = app.dialog().file().blocking_pick_file();
+
+        Ok(file_path.map(|fp| fp.to_string()))
     }
-
-    // Use blocking API which is simpler for this use case
-    let file_path = app.dialog().file().blocking_pick_file();
-
-    Ok(file_path.map(|fp| fp.to_string()))
 }
 
 /// Tell the page the settings the webview is using, as `window.__HTML_VIEW_SETTINGS__`.

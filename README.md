@@ -224,7 +224,7 @@ match html_view::open(options)? {
         let status = handle.wait()?;
         println!("Viewer closed: {:?}", status.reason);
     }
-    _ => unreachable!(),
+    ViewerResult::Blocking(_) => {}
 }
 ```
 

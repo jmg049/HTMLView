@@ -59,7 +59,9 @@ fn main() -> Result<(), html_view::ViewerError> {
             println!("Viewer closed: {:?}", status.reason);
         }
         ViewerResult::Blocking(_) => {
-            unreachable!("We set NonBlocking mode");
+            return Err(html_view::ViewerError::InvalidResponse(
+                "the viewer returned a blocking result for a non-blocking request".to_string(),
+            ));
         }
     }
 

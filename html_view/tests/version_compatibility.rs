@@ -1,4 +1,5 @@
 //! Version compatibility checking tests
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test code
 
 use html_view_shared::PROTOCOL_VERSION;
 

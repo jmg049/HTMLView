@@ -1,21 +1,23 @@
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Set when a viewer binary is embedded, which the `bundled` feature does only if the
     // download succeeds.
     println!("cargo:rustc-check-cfg=cfg(html_view_bundled)");
 
     #[cfg(feature = "bundled")]
-    download_binary();
+    download_binary()?;
+
+    Ok(())
 }
 
 #[cfg(feature = "bundled")]
-fn download_binary() {
+fn download_binary() -> Result<(), Box<dyn std::error::Error>> {
     use std::env;
     use std::fs;
     use std::path::PathBuf;
 
     // Determine target platform
-    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
-    let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
+    let target_os = env::var("CARGO_CFG_TARGET_OS")?;
+    let target_arch = env::var("CARGO_CFG_TARGET_ARCH")?;
 
     let binary_name = match (target_os.as_str(), target_arch.as_str()) {
         ("linux", "x86_64") => "html_view_app-linux-x86_64",
@@ -28,12 +30,12 @@ fn download_binary() {
                 target_os, target_arch
             );
             println!("cargo:warning=Run: cargo install html_view_app");
-            return;
+            return Ok(());
         }
     };
 
     // Get version from environment (set during build)
-    let version = env::var("CARGO_PKG_VERSION").unwrap();
+    let version = env::var("CARGO_PKG_VERSION")?;
 
     // GitHub release URL
     let url = format!(
@@ -42,7 +44,7 @@ fn download_binary() {
     );
 
     // Download to OUT_DIR
-    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let out_dir = PathBuf::from(env::var("OUT_DIR")?);
     let dest_path = out_dir.join(if cfg!(windows) {
         "html_view_app.exe"
     } else {
@@ -56,7 +58,7 @@ fn download_binary() {
             dest_path
         );
         embed_binary_path(&dest_path);
-        return;
+        return Ok(());
     }
 
     println!(
@@ -103,6 +105,8 @@ fn download_binary() {
             // Don't panic - allow fallback to system installation
         }
     }
+
+    Ok(())
 }
 
 #[cfg(feature = "bundled")]

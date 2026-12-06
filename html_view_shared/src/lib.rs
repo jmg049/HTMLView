@@ -136,10 +136,6 @@ pub struct WindowOptions {
     /// Whether the window should always be on top of other windows.
     pub always_on_top: bool,
 
-    /// Window theme ("light", "dark", or "system").
-    #[deprecated(since = "0.1.1", note = "Use theme_enum instead")]
-    pub theme: Option<String>,
-
     /// Window theme preference (type-safe enum).
     pub theme_enum: Option<WindowTheme>,
 
@@ -164,8 +160,6 @@ impl Default for WindowOptions {
             decorations: true,
             transparent: false,
             always_on_top: false,
-            #[allow(deprecated)]
-            theme: None,
             theme_enum: None,
             background_color: None,
             toolbar: ToolbarOptions::default(),

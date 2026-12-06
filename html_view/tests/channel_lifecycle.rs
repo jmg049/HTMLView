@@ -3,6 +3,7 @@
 //! Needs a display and a built viewer:
 //! `cargo build -p html_view_app && HTML_VIEW_APP_PATH=target/debug/html_view_app \
 //!  xvfb-run -a cargo test -p html_view --test channel_lifecycle -- --ignored`
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test code
 
 use html_view::{ChannelError, ChannelOptions, ViewerExitReason, ViewerOptions};
 use std::time::Duration;

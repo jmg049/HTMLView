@@ -2,6 +2,7 @@
 //!
 //! They need Xvfb, WebKitWebDriver and a built viewer:
 //! `cargo build -p html_view_app && cargo test -p html_view_harness -- --ignored`
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test code
 
 use html_view::ViewerOptions;
 use html_view_harness::Window;

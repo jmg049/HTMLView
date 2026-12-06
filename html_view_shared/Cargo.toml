@@ -10,6 +10,9 @@ repository = "https://github.com/jmg049/HTMLView"
 keywords = ["html", "tauri", "gui"]
 categories = ["gui"]
 
+[lints]
+workspace = true
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

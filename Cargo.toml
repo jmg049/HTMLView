@@ -24,6 +24,15 @@ anyhow = "1.0.102"
 tauri = "2.12"
 clap = { version = "4.5.59", features = ["derive"] }
 
+# No unwrap, expect or panic outside test code. clippy.toml allows them in tests.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+
 [profile.release]
 opt-level = "z"
 lto = true

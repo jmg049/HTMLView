@@ -179,7 +179,11 @@ fn main() -> anyhow::Result<()> {
         html_view::ViewerResult::Blocking(status) => {
             println!("Viewer exited: {:?}", status.reason);
         }
-        _ => unreachable!(),
+        html_view::ViewerResult::NonBlocking(_) => {
+            return Err(anyhow::anyhow!(
+                "the viewer returned a handle for a blocking request"
+            ));
+        }
     }
 
     Ok(())

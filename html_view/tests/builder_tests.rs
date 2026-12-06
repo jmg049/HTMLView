@@ -1,6 +1,7 @@
 //! Tests for ViewerOptionsBuilder. None of them open a window.
 //!
 //! Run with: cargo test -p html_view --test builder_tests
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test code
 
 use html_view::{ViewerContent, ViewerOptions, ViewerWaitMode};
 use std::path::PathBuf;

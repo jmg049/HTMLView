@@ -91,9 +91,9 @@ impl ViewerHandle {
     /// let mut options = ViewerOptions::inline_html("<h1>Test</h1>");
     /// options.wait = ViewerWaitMode::NonBlocking;
     ///
-    /// if let ViewerResult::NonBlocking(mut handle) = html_view::open(options).unwrap() {
+    /// if let ViewerResult::NonBlocking(mut handle) = html_view::open(options)? {
     ///     loop {
-    ///         if let Some(status) = handle.try_wait().unwrap() {
+    ///         if let Some(status) = handle.try_wait()? {
     ///             println!("Viewer exited: {:?}", status);
     ///             break;
     ///         }
@@ -101,6 +101,7 @@ impl ViewerHandle {
     ///         std::thread::sleep(std::time::Duration::from_millis(100));
     ///     }
     /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn try_wait(&mut self) -> Result<Option<ViewerExitStatus>, ViewerError> {
         match self.child.try_wait()? {
@@ -123,10 +124,11 @@ impl ViewerHandle {
     /// let mut options = ViewerOptions::inline_html("<h1>Test</h1>");
     /// options.wait = ViewerWaitMode::NonBlocking;
     ///
-    /// if let ViewerResult::NonBlocking(handle) = html_view::open(options).unwrap() {
-    ///     let status = handle.wait().unwrap();
+    /// if let ViewerResult::NonBlocking(handle) = html_view::open(options)? {
+    ///     let status = handle.wait()?;
     ///     println!("Viewer exited: {:?}", status);
     /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn wait(mut self) -> Result<ViewerExitStatus, ViewerError> {
         self.child.wait()?;
@@ -143,10 +145,11 @@ impl ViewerHandle {
     /// let mut options = ViewerOptions::inline_html("<h1>Test</h1>");
     /// options.wait = ViewerWaitMode::NonBlocking;
     ///
-    /// if let ViewerResult::NonBlocking(mut handle) = html_view::open(options).unwrap() {
+    /// if let ViewerResult::NonBlocking(mut handle) = html_view::open(options)? {
     ///     std::thread::sleep(std::time::Duration::from_secs(2));
-    ///     handle.terminate().unwrap();
+    ///     handle.terminate()?;
     /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn terminate(&mut self) -> Result<(), ViewerError> {
         self.child.kill()?;
@@ -168,15 +171,16 @@ impl ViewerHandle {
     /// let mut options = ViewerOptions::inline_html("<h1>Initial</h1>");
     /// options.wait = ViewerWaitMode::NonBlocking;
     ///
-    /// if let ViewerResult::NonBlocking(mut handle) = html_view::open(options).unwrap() {
+    /// if let ViewerResult::NonBlocking(mut handle) = html_view::open(options)? {
     ///     std::thread::sleep(std::time::Duration::from_secs(2));
     ///
     ///     // Update content
     ///     handle.refresh(ViewerContent::InlineHtml {
     ///         html: "<h1>Updated!</h1>".to_string(),
     ///         base_dir: None,
-    ///     }).unwrap();
+    ///     })?;
     /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn refresh(&mut self, content: ViewerContent) -> Result<(), ViewerError> {
         // Check process is still alive first
@@ -216,10 +220,11 @@ impl ViewerHandle {
     /// let mut options = ViewerOptions::inline_html("<h1>Initial</h1>");
     /// options.wait = ViewerWaitMode::NonBlocking;
     ///
-    /// if let ViewerResult::NonBlocking(mut handle) = html_view::open(options).unwrap() {
+    /// if let ViewerResult::NonBlocking(mut handle) = html_view::open(options)? {
     ///     std::thread::sleep(std::time::Duration::from_secs(2));
-    ///     handle.refresh_html("<h1>Updated!</h1>").unwrap();
+    ///     handle.refresh_html("<h1>Updated!</h1>")?;
     /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn refresh_html<S: Into<String>>(&mut self, html: S) -> Result<(), ViewerError> {
         self.refresh(ViewerContent::InlineHtml {

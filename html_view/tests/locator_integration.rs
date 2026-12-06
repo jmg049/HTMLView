@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test code
 use html_view::AppLocator;
 use std::env;
 use std::fs;

@@ -2,6 +2,7 @@
 //!
 //! These tests require the html_view_app binary to be built.
 //! They will be skipped if the binary is not available.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test code
 
 use html_view::{ViewerOptions, ViewerWaitMode};
 use html_view_shared::ViewerContent;

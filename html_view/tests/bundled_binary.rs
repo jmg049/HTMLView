@@ -3,6 +3,7 @@
 //! These tests verify that the bundled feature correctly downloads and embeds
 //! the html_view_app binary during build time. The `html_view_bundled` tests run only when
 //! the build script embedded a binary; with `bundled` on and no download they are left out.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test code
 
 #[test]
 #[cfg(html_view_bundled)]

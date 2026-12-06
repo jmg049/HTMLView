@@ -62,7 +62,8 @@ use launcher::launch_viewer;
 /// Basic HTML display:
 ///
 /// ```no_run
-/// html_view::show("<h1>Hello!</h1>").unwrap();
+/// html_view::show("<h1>Hello!</h1>")?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// Display with inline styles:
@@ -81,7 +82,8 @@ use launcher::launch_viewer;
 ///         <p>This HTML includes CSS styling.</p>
 ///     </body>
 ///     </html>
-/// "#).unwrap();
+/// "#)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// Generate HTML dynamically:
@@ -94,7 +96,8 @@ use launcher::launch_viewer;
 ///         .map(|item| format!("<li>{}</li>", item))
 ///         .collect::<String>()
 /// );
-/// html_view::show(html).unwrap();
+/// html_view::show(html)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// # Errors
@@ -115,7 +118,9 @@ pub fn show<S: Into<String>>(html: S) -> Result<(), ViewerError> {
     let options = ViewerOptions::inline_html(html);
     match open(options)? {
         ViewerResult::Blocking(_status) => Ok(()),
-        ViewerResult::NonBlocking(_) => unreachable!("inline_html uses Blocking mode"),
+        ViewerResult::NonBlocking(_) => Err(ViewerError::InvalidResponse(
+            "the viewer returned a handle for a blocking request".to_string(),
+        )),
     }
 }
 
@@ -136,7 +141,8 @@ pub fn show<S: Into<String>>(html: S) -> Result<(), ViewerError> {
 /// window.height = Some(600);
 /// window.title = Some("My Custom Window".to_string());
 ///
-/// show_with_options("<h1>Custom Window</h1>", window).unwrap();
+/// show_with_options("<h1>Custom Window</h1>", window)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// Frameless window:
@@ -148,7 +154,8 @@ pub fn show<S: Into<String>>(html: S) -> Result<(), ViewerError> {
 /// window.decorations = false;
 /// window.always_on_top = true;
 ///
-/// show_with_options("<h1>Always on Top</h1>", window).unwrap();
+/// show_with_options("<h1>Always on Top</h1>", window)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// # Errors
@@ -163,7 +170,9 @@ pub fn show_with_options<S: Into<String>>(
 
     match open(options)? {
         ViewerResult::Blocking(_status) => Ok(()),
-        ViewerResult::NonBlocking(_) => unreachable!("inline_html uses Blocking mode"),
+        ViewerResult::NonBlocking(_) => Err(ViewerError::InvalidResponse(
+            "the viewer returned a handle for a blocking request".to_string(),
+        )),
     }
 }
 
@@ -185,7 +194,7 @@ pub fn show_with_options<S: Into<String>>(
 /// let mut options = ViewerOptions::inline_html("<h1>Non-blocking</h1>");
 /// options.wait = ViewerWaitMode::NonBlocking;
 ///
-/// match html_view::open(options).unwrap() {
+/// match html_view::open(options)? {
 ///     ViewerResult::NonBlocking(mut handle) => {
 ///         println!("Viewer started with ID: {}", handle.id);
 ///
@@ -193,11 +202,12 @@ pub fn show_with_options<S: Into<String>>(
 ///         std::thread::sleep(std::time::Duration::from_secs(2));
 ///
 ///         // Wait for it to close
-///         let status = handle.wait().unwrap();
+///         let status = handle.wait()?;
 ///         println!("Viewer exited: {:?}", status.reason);
 ///     }
-///     _ => unreachable!(),
+///     ViewerResult::Blocking(_) => {}
 /// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// With timeout:
@@ -208,8 +218,9 @@ pub fn show_with_options<S: Into<String>>(
 /// let mut options = ViewerOptions::inline_html("<h1>Auto-close</h1>");
 /// options.environment.timeout_seconds = Some(5);
 ///
-/// html_view::open(options).unwrap();
+/// html_view::open(options)?;
 /// // Window closes automatically after 5 seconds
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// Loading a file with devtools:
@@ -223,7 +234,8 @@ pub fn show_with_options<S: Into<String>>(
 /// options.window.width = Some(1200);
 /// options.window.height = Some(800);
 ///
-/// html_view::open(options).unwrap();
+/// html_view::open(options)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// Remote URL with security settings:
@@ -233,7 +245,7 @@ pub fn show_with_options<S: Into<String>>(
 /// use url::Url;
 ///
 /// let mut options = ViewerOptions::remote_url(
-///     Url::parse("https://example.com").unwrap()
+///     Url::parse("https://example.com")?
 /// );
 /// options.behaviour.allow_external_navigation = true;
 /// options.behaviour.allowed_domains = Some(vec![
@@ -241,7 +253,8 @@ pub fn show_with_options<S: Into<String>>(
 ///     "cdn.example.com".to_string(),
 /// ]);
 ///
-/// html_view::open(options).unwrap();
+/// html_view::open(options)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// # Errors

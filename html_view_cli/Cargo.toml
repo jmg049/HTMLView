@@ -10,6 +10,9 @@ description = "A command-line interface for HTMLView"
 name = "html_view_cli"
 path = "src/main.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 html_view = { version = "0.2.2", path = "../html_view" }
 clap.workspace = true

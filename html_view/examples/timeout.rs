@@ -2,7 +2,7 @@
 
 use html_view::ViewerOptions;
 
-fn main() -> Result<(), html_view::ViewerError> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut options = ViewerOptions::inline_html(
         r#"
         <!DOCTYPE html>
@@ -29,9 +29,8 @@ fn main() -> Result<(), html_view::ViewerError> {
 
     println!("Opening viewer with 5 second timeout...");
 
-    let html = match options.content {
-        html_view::ViewerContent::InlineHtml { html, .. } => html,
-        _ => unreachable!(),
+    let html_view::ViewerContent::InlineHtml { html, .. } = options.content else {
+        return Err("inline_html builds inline content".into());
     };
 
     html_view::show(html)?;

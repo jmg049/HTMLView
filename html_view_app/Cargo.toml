@@ -7,6 +7,9 @@ authors.workspace = true
 
 description = "A Tauri-based desktop application for rendering HTML content."
 
+[lints]
+workspace = true
+
 [dependencies]
 html_view_shared = { version = "0.2.0", path = "../html_view_shared" }
 tauri = { workspace = true, features = ["devtools"] }

@@ -7,6 +7,9 @@ authors.workspace = true
 description = "Drives a real html_view_app window without a desktop: run JavaScript, click, type, read the page and save screenshots."
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 html_view = { path = "../html_view" }
 html_view_shared = { path = "../html_view_shared" }

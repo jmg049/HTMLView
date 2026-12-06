@@ -10,6 +10,9 @@ repository = "https://github.com/jmg049/HTMLView"
 keywords = ["html", "tauri", "gui", "rendering"]
 categories = ["gui"]
 
+[lints]
+workspace = true
+
 [dependencies]
 html_view_shared = { version = "0.2.0", path = "../html_view_shared" }
 uuid.workspace = true

@@ -15,9 +15,9 @@
 //!     htmlview.onMessage(msg => level.textContent = msg.level);
 //!   </script>"#;
 //! let ViewerResult::NonBlocking(handle) = ViewerOptions::new().channel().show_html(page)? else {
-//!     unreachable!()
+//!     return Err("a channel viewer opens without blocking".into());
 //! };
-//! let channel = handle.channel().expect("opened with a channel");
+//! let channel = handle.channel().ok_or("opened with a channel")?;
 //! for message in channel.iter() {
 //!     let gain = message["gain"].as_f64().unwrap_or(0.0);
 //!     channel.send(&serde_json::json!({ "level": gain / 100.0 }))?;

@@ -7,6 +7,7 @@
 //!
 //! Only for Linux, where the harness has a virtual display to open the window on.
 #![cfg(target_os = "linux")]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test code
 
 use html_view::{Channel, ChannelError, ChannelOptions, ViewerOptions};
 use html_view_harness::Window;

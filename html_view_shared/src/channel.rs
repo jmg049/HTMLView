@@ -177,7 +177,9 @@ impl Frame {
             }
         }
         let invalid = |msg: &str| io::Error::new(io::ErrorKind::InvalidData, msg.to_owned());
-        let u32_at = |i: usize| u32::from_le_bytes(header[i..i + 4].try_into().unwrap()) as usize;
+        let u32_at = |i: usize| {
+            u32::from_le_bytes([header[i], header[i + 1], header[i + 2], header[i + 3]]) as usize
+        };
         let len = u32_at(0);
         let data_len = u32_at(4);
         let kind = FrameKind::from_u8(header[8]).ok_or_else(|| invalid("unknown frame kind"))?;

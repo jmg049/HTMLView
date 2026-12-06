@@ -21,11 +21,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .non_blocking()
         .show_html(include_str!("channel_plot.html"))?
     else {
-        unreachable!("non_blocking() returns a handle");
+        return Err("non_blocking() returns a handle".into());
     };
     let channel = handle
         .channel()
-        .expect("the viewer was opened with a channel");
+        .ok_or("the viewer was opened with a channel")?;
 
     let start = Instant::now();
     let mut wave = vec![0.0f32; POINTS];

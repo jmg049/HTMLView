@@ -1,4 +1,5 @@
 //! Launcher module tests including exponential backoff and temp directory management
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test code
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

@@ -399,58 +399,52 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ----------------------------------------------------------------------------
     // Window Options
     // ----------------------------------------------------------------------------
-    #[allow(deprecated)]
-    {
-        options.window = WindowOptions {
-            // Window title displayed in title bar
-            title: Some("HTMLView - All Options Showcase".to_string()),
+    options.window = WindowOptions {
+        // Window title displayed in title bar
+        title: Some("HTMLView - All Options Showcase".to_string()),
 
-            // Window dimensions
-            width: Some(1100),
-            height: Some(800),
+        // Window dimensions
+        width: Some(1100),
+        height: Some(800),
 
-            // Window position (None = system default, centered)
-            x: Some(100),
-            y: Some(100),
+        // Window position (None = system default, centered)
+        x: Some(100),
+        y: Some(100),
 
-            // Whether the window can be resized
-            resizable: true,
+        // Whether the window can be resized
+        resizable: true,
 
-            // Start window maximized
-            maximised: false,
+        // Start window maximized
+        maximised: false,
 
-            // Start window in fullscreen mode
-            fullscreen: false,
+        // Start window in fullscreen mode
+        fullscreen: false,
 
-            // Show native window decorations (title bar, borders)
-            decorations: true,
+        // Show native window decorations (title bar, borders)
+        decorations: true,
 
-            // Make window background transparent (platform-dependent)
-            transparent: false,
+        // Make window background transparent (platform-dependent)
+        transparent: false,
 
-            // Keep window above other windows
-            always_on_top: false,
+        // Keep window above other windows
+        always_on_top: false,
 
-            // Window theme: "light", "dark", or "system" (deprecated, use theme_enum)
-            theme: None,
+        // Window theme
+        theme_enum: None, // Can be Some(WindowTheme::Light), Some(WindowTheme::Dark), or Some(WindowTheme::System)
 
-            // Window theme enum (preferred over string-based theme)
-            theme_enum: None, // Can be Some(WindowTheme::Light), Some(WindowTheme::Dark), or Some(WindowTheme::System)
+        // Background color in hex format
+        background_color: None,
 
-            // Background color in hex format
+        // Custom toolbar for frameless windows
+        // Only visible when decorations = false
+        toolbar: ToolbarOptions {
+            show: false,
+            title_text: None,
             background_color: None,
-
-            // Custom toolbar for frameless windows
-            // Only visible when decorations = false
-            toolbar: ToolbarOptions {
-                show: false,
-                title_text: None,
-                background_color: None,
-                text_color: None,
-                buttons: vec![],
-            },
-        };
-    }
+            text_color: None,
+            buttons: vec![],
+        },
+    };
 
     // ----------------------------------------------------------------------------
     // Behaviour Options (Security & Features)
@@ -523,16 +517,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Configured Options:");
     println!("===================");
     println!("Window:");
-    println!("  Title: {}", options.window.title.as_ref().unwrap());
+    println!("  Title: {:?}", options.window.title);
     println!(
-        "  Size: {}x{}",
-        options.window.width.unwrap(),
-        options.window.height.unwrap()
+        "  Size: {:?}x{:?}",
+        options.window.width, options.window.height
     );
     println!(
-        "  Position: ({}, {})",
-        options.window.x.unwrap(),
-        options.window.y.unwrap()
+        "  Position: ({:?}, {:?})",
+        options.window.x, options.window.y
     );
     println!("  Resizable: {}", options.window.resizable);
     println!("  Decorations: {}", options.window.decorations);

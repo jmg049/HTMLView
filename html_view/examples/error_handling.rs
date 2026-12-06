@@ -157,7 +157,7 @@ fn demonstrate_non_blocking_errors() -> Result<(), ViewerError> {
                 }
             }
         }
-        _ => unreachable!(),
+        ViewerResult::Blocking(_) => {}
     }
 
     Ok(())
