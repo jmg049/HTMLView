@@ -14,7 +14,7 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-html_view = { version = "0.2.2", path = "../html_view" }
+html_view = { version = "0.3.0", path = "../html_view" }
 clap.workspace = true
 anyhow.workspace = true
 url.workspace = true
