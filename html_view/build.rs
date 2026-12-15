@@ -12,7 +12,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(feature = "bundled")]
 fn download_binary() -> Result<(), Box<dyn std::error::Error>> {
     use std::env;
-    use std::fs;
     use std::path::PathBuf;
 
     // Determine target platform
@@ -73,6 +72,7 @@ fn download_binary() -> Result<(), Box<dyn std::error::Error>> {
             // Make executable on Unix
             #[cfg(unix)]
             {
+                use std::fs;
                 use std::os::unix::fs::PermissionsExt;
                 match fs::metadata(&dest_path) {
                     Ok(metadata) => {
