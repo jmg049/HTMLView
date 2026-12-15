@@ -280,7 +280,9 @@ fn a_live_plot_streams_for_twenty_seconds_without_growing_or_stalling() {
     assert!(sent.error.is_none(), "{:?}", sent.error);
     let elapsed = start.elapsed().as_secs_f64();
 
-    // Let the last control messages arrive, then close the channel to end the receiver.
+    // Stop the page sending and let its last control messages arrive, so that both sides have
+    // counted the same ones. Then close the channel to end the receiver.
+    window.eval("clearInterval(timer)").unwrap();
     std::thread::sleep(Duration::from_millis(300));
     let s = stats(&window);
     channel.close();
